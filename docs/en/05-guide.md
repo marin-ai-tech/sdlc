@@ -567,8 +567,8 @@ The plan's files are every path listed under "Files that change" in plan.md.
 This includes paths in backticks, plain list items (`- src/greet.js (modified)`), and globs (`src/legacy/**`).
 Without plan.md, or when that list names no path, the takeover
 holds the whole project. The takeover, `rework --reset` and the warning about planned files the change did not touch
-read this list in the same way. In `sdlc review context`, plan drift reads the whole plan for `unplanned`, while
-`untouched` reads only "Files that change".
+read this list in the same way. In `sdlc review context`, both the unplanned and the untouched lists read
+"Files that change". The change's own `openspec/` files are not reported untouched.
 
 When a change is committed directly on the default base branch, `sdlc review context` compares HEAD with the
 parent of the oldest commit of the change's `.openspec.yaml`, following renames. An explicit `--base` or configured
@@ -1041,6 +1041,8 @@ approval, a verification, an archive ([10.10](10-integrations.md#1010-several-pr
   It is not in the default patterns, so a receiver opts in. A receiver with `message` gets a short text that names
   the project and the waiting changes. One summary per project and day: a second run on the same day sends nothing
   new. Run it once a day from a scheduler or a CI job.
+- **What left the outbox.** `sdlc events list` and `sdlc events flush` name the events that left the outbox, which
+  command delivered them and when.
 - **CI delivers.** The CI configuration from `sdlc ci init` ends with `sdlc events flush`, also when a check failed
   (5.5).
 

@@ -9,6 +9,7 @@ import { eventMessage, peopleNames, withNote } from './event-message.js';
 import {
   eventStage, readOutbox, settleCalls, settleQueued, type EventBody, type QueuedCall, type QueuedFile,
 } from './outbox.js';
+import { recordSent } from './outbox-sent.js';
 import type { McpServer } from './registry.js';
 import { dropStaleWaits } from './stale-waits.js';
 
@@ -22,6 +23,7 @@ import { dropStaleWaits } from './stale-waits.js';
  * After a CLI command (not inside `sdlc hook`, not inside `sdlc mcp serve`) the whole delivery has 5 s; `sdlc events
  * flush` has no total limit and 10 s per call. A delivered event leaves the queue, anything else waits for the next
  * command. A failure is never an error and never changes the exit code; with SDLC_DEBUG set it is named on stderr.
+ * Each delivery that went through is recorded beside the outbox (`src/mcp/outbox-sent.ts`) under the command path.
  */
 export const AFTER_COMMAND_MS = 5_000;
 export const FLUSH_CALL_MS = 10_000;
@@ -239,8 +241,35 @@ function serversOf(config: EventsConfig, receivers: EventReceiver[], queued: Que
   return (config.mcp?.servers ?? []).filter((server) => names.has(server.name));
 }
 
+/** Records each delivery that went through; a failed, dropped or stale item is never recorded. Never throws. */
+function recordSuccessful(root: string, command: string, all: Delivery[], callWork: CallWork[]): void {
+  try {
+    const at = new Date().toISOString();
+    for (const delivery of all) {
+      if (!delivery.delivered) continue;
+      recordSent(root, {
+        event: delivery.queued.item.event.event,
+        receiver: receiverKey(delivery.receiver),
+        by: command,
+        at,
+      });
+    }
+    for (const work of callWork) {
+      if (!work.delivered) continue;
+      recordSent(root, {
+        event: work.queued.item.event.event,
+        receiver: `${work.call.server}/${work.call.tool}`,
+        by: command,
+        at,
+      });
+    }
+  } catch {
+    // The delivery already finished; a record must not change the exit code.
+  }
+}
+
 /** Sends the queued events to their receivers and the queued calls to their servers within `limits`. */
-export async function deliverPending(root: string, config: EventsConfig, limits: DeliveryLimits):
+export async function deliverPending(root: string, config: EventsConfig, limits: DeliveryLimits, command: string):
   Promise<DeliveryResult> {
   const receivers = config.events ?? [];
   const sinks = receivers.length > 0 || config.issues !== undefined;
@@ -262,6 +291,7 @@ export async function deliverPending(root: string, config: EventsConfig, limits:
     if (work === 0 || timeLeft(limits, deadline) <= 0) continue;
     await deliverToServer(server, deliveries, calls, limits, deadline);
   }
+  recordSuccessful(root, command, all, callWork);
   const delivered = all.filter((delivery) => delivery.delivered).length
     + callWork.filter((work) => work.delivered).length;
   return { delivered, failed: all.length + callWork.length - delivered };
@@ -269,16 +299,17 @@ export async function deliverPending(root: string, config: EventsConfig, limits:
 
 /**
  * The delivery after a CLI command: a project without `events` returns before anything is read from git or a
- * server is started. Never throws and never touches the exit code.
+ * server is started. Never throws and never touches the exit code. Successful deliveries are recorded under
+ * the command path.
  */
-export async function deliverAfterCommand(cwd: string = process.cwd()): Promise<void> {
+export async function deliverAfterCommand(command: string, cwd: string = process.cwd()): Promise<void> {
   try {
     const root = findProjectRoot(cwd);
     if (!root) return;
     const config = loadConfig(projectPaths(root).sdlcConfig);
     if (!config.events?.length && !config.issues) return;
     const limits = { totalMs: AFTER_COMMAND_MS, callMs: AFTER_COMMAND_MS };
-    const result = await deliverPending(root, config, limits);
+    const result = await deliverPending(root, config, limits, command);
     if (result.failed > 0) debug(`${result.failed} event(s) not delivered; they wait in the outbox`);
   } catch (error) {
     debug(`event delivery failed: ${errorText(error)}`);

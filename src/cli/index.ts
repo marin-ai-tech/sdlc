@@ -816,7 +816,7 @@ function commandPath(command: Command): string {
 
 async function deliverAfter(command: Command): Promise<void> {
   if (NO_DELIVERY.includes(commandPath(command))) return;
-  await deliverAfterCommand();
+  await deliverAfterCommand(commandPath(command));
 }
 
 export async function run(argv: string[]): Promise<void> {

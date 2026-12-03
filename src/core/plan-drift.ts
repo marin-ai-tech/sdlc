@@ -1,9 +1,8 @@
 import * as path from 'node:path';
-import picomatch from 'picomatch';
 import { isFile, readText } from './fs-utils.js';
 import { readWorkingChangedPaths } from './changed-paths.js';
 import { stripProvenance } from './license.js';
-import { filesThatChange } from './plan-files.js';
+import { filesThatChange, matchesPlanFile } from './plan-files.js';
 
 /**
  * Plan drift: how the diff departs from the approved plan. The playbook's PR
@@ -20,32 +19,6 @@ export interface PlanDrift {
   untouched: string[];
 }
 
-const PATH_TOKEN = /(?:`([^`\r\n]+)`)|(?:^|[\s(])((?:[\w.@-]+\/)+[\w.@*-]+\/?)/gm;
-
-/** Path-like tokens in plan.md: backticked tokens with a slash or extension, and bare a/b/c paths. */
-export function plannedPaths(planText: string): string[] {
-  const out = new Set<string>();
-  for (const m of planText.matchAll(PATH_TOKEN)) {
-    const raw = (m[1] ?? m[2] ?? '').replace(/[),.;:]+$/, '');
-    if (!raw || raw.startsWith('http') || raw.startsWith('-') || raw.includes('<')) continue;
-    if (m[1] !== undefined && !raw.includes('/') && !/\.[A-Za-z0-9]{1,8}$/.test(raw)) continue;
-    if (m[1] === undefined && /\s/.test(raw)) continue;
-    out.add(raw.replace(/^\.\//, ''));
-  }
-  return [...out].sort();
-}
-
-function matchesPlan(file: string, planned: string[]): boolean {
-  return planned.some((p) => {
-    if (p === file) return true;
-    if (p.endsWith('/')) return file.startsWith(p);
-    if (/[*?[]/.test(p)) return picomatch(p, { dot: true })(file);
-    // A bare file name in the plan matches that file anywhere in the tree.
-    if (!p.includes('/')) return path.posix.basename(file) === p;
-    return false;
-  });
-}
-
 export function changedFiles(root: string, base: string | undefined, exclude: string[] = ['openspec/']): string[] {
   return readWorkingChangedPaths(root, base).filter((file) => !exclude.some((prefix) => file.startsWith(prefix)));
 }
@@ -57,13 +30,13 @@ export function changedFiles(root: string, base: string | undefined, exclude: st
 export function computePlanDrift(root: string, changeDir: string, base: string | undefined, ignore: string[] = []): PlanDrift {
   const planFile = path.join(changeDir, 'plan.md');
   const plan = isFile(planFile) ? stripProvenance(readText(planFile) ?? '') : '';
-  const planned = plannedPaths(plan);
-  const plannedFiles = filesThatChange(plan);
+  const planned = filesThatChange(plan, true);
   const ignored = new Set(ignore);
   const changed = changedFiles(root, base).filter((f) => !ignored.has(f));
-  const unplanned = planned.length > 0 ? changed.filter((f) => !matchesPlan(f, planned)) : [];
-  const untouched = plannedFiles.filter(
-    (p) => !p.endsWith('/') && !/[*?[]/.test(p) && p.includes('/') && !changed.includes(p)
+  const unplanned = planned.length > 0 ? changed.filter((f) => !planned.some((p) => matchesPlanFile(p, f))) : [];
+  // Plain paths only (no globs, braces or folders), as before; the change's own openspec/ files are never changed files.
+  const untouched = filesThatChange(plan).filter(
+    (p) => !p.endsWith('/') && p.includes('/') && !p.startsWith('openspec/') && !changed.includes(p)
   );
   return { ...(base ? { base } : {}), changedFiles: changed, plannedPaths: planned, unplanned, untouched };
 }

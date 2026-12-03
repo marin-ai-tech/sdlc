@@ -11,6 +11,7 @@ import { integrationUnknownKeys } from './config-integration-findings.js';
 import { isLoopsKey, loopsMinimum, parseLoops } from './loop-budget.js';
 import { unstableWeakeningWarnings } from './verify-unstable.js';
 import { reuseWeakeningWarnings } from './verify-reuse.js';
+import { verifyCommandWarnings } from './verify-rename.js';
 export { unifiedDiff } from './line-diff.js';
 
 export type ConfigTarget = 'sdlc' | 'roles';
@@ -222,11 +223,7 @@ export function weakeningWarnings(before: SdlcConfig, after: SdlcConfig): string
       warnings.push(`${name} min_approvals is lower`);
     }
   }
-  for (const command of before.verify.commands) {
-    if (!after.verify.commands.some((item) => item.name === command.name && item.run === command.run)) {
-      warnings.push(`verify command removed: ${command.name}`);
-    }
-  }
+  warnings.push(...verifyCommandWarnings(before.verify.commands, after.verify.commands));
   for (const field of ['protectedPaths', 'testPaths'] as const) {
     for (const item of before.enforcement[field]) {
       if (!after.enforcement[field].includes(item)) warnings.push(`${field} removed: ${item}`);

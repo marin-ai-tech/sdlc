@@ -2,6 +2,36 @@
 
 All notable changes to sdlc. Versions follow [Semantic Versioning](https://semver.org/); while the major version is 0, a minor version may change behavior.
 
+## 0.36.0 — 2026-12-02
+
+### Added
+- `sdlc events flush` and `sdlc events list` say what left the outbox: each event delivered by any command is
+  recorded with its receiver (server and tool), the command that delivered it and the time, never its arguments or
+  body. Both commands print up to five of the newest records, and their `--json` answers gain `sent`. The newest
+  twenty are kept in `<git dir>/sdlc/outbox/sent/`. A failed, dropped or stale event is never recorded, and recording
+  never changes an exit code.
+
+### Fixed
+- A config proposal that renames a verify command and keeps its run now warns "verify command renamed: <from> to
+  <to>; results recorded under <from> no longer count" instead of "verify command removed". The rename still weakens
+  the process, so `sdlc config apply` still needs `--yes`. A command removed without a new name keeps the removal
+  warning.
+- `sdlc review context` and `sdlc health` read plan drift from the plan's "Files that change" section, as the plan
+  gate does. Backticked words in the plan's prose are no longer planned paths, and the change's own `plan.md` and
+  `tasks.md` are never untouched. Glob, brace and folder entries are never reported untouched.
+- `sdlc status` of an archived change no longer warns that the living spec changed after its spec gate: the change's
+  own archive made that change. An active change still gets the warning.
+
+### Known limits
+- A session opened in a project that lies inside another sdlc project is judged by the nearest project only; the
+  outer project's rules do not reach the inner one's files. A later release lets every enclosing project judge.
+- An installed skill folder reached through a link or a junction from elsewhere in the project still counts as a
+  project of its own, so a config inside it governs commands run from that link. A later release follows the link
+  to the skill root that holds it.
+- On Linux, a writer that reads another writer's lock ticket while that ticket is being deleted can stop with
+  `writer_locked` ("Unsafe writer ownership metadata") instead of waiting; running the command again succeeds. The
+  same race on Windows is the known `EPERM` case. Both exist since 0.30.0.
+
 ## 0.35.0 — 2026-11-27
 
 ### Fixed

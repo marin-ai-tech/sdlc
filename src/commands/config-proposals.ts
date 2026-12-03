@@ -143,6 +143,8 @@ function localizedWarning(warning: string): string {
     [/^(.+) gate is no longer required$/, 'config.warning.gate', 'gate'],
     [/^(.+) gate auto_waive includes lite$/, 'config.warning.autoWaive', 'gate'],
     [/^(.+) min_approvals is lower$/, 'config.warning.approvals', 'gate'],
+    [/^verify command renamed: (\S+) to (\S+); results recorded under \1 no longer count$/,
+      'config.warning.commandRenamed', 'from'],
     [/^verify command removed: (.+)$/, 'config.warning.command', 'name'],
     [/^(protectedPaths|testPaths) removed: (.+)$/, 'config.warning.path', 'path'],
     [/^(.+) role is empty$/, 'config.warning.role', 'role'],
@@ -154,6 +156,9 @@ function localizedWarning(warning: string): string {
       if (key === 'config.warning.path') {
         params.path = match[2];
         params.field = match[1];
+      }
+      if (key === 'config.warning.commandRenamed') {
+        params.to = match[2];
       }
       return t(key, params);
     }

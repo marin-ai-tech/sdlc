@@ -185,8 +185,10 @@ function changeWarnings(ctx: ProjectContext, view: LifecycleView, overlaps: Over
       { id: view.change, dir: view.dir, archived: view.archived })];
   const state = readChangeState(view.dir);
   const base = state.gates.spec?.approvals?.at(-1)?.base;
-  for (const cap of changedBases(ctx.paths, base)) {
-    warnings.push(`openspec/specs/${cap}/spec.md changed after the spec gate was approved (another change archived?); re-check this change's MODIFIED/REMOVED requirements.`);
+  if (!view.archived) {
+    for (const capability of changedBases(ctx.paths, base)) {
+      warnings.push(t('warn.baseDrift', { capability }));
+    }
   }
   for (const o of overlaps.filter((x) => x.changes.some((ch) => ch.change === view.change))) {
     const others = o.changes.filter((ch) => ch.change !== view.change).map((ch) => `${ch.change} (${ch.op})`);

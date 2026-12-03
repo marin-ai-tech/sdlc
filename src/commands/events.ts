@@ -8,6 +8,7 @@ import { evaluateChange, sharedFingerprint, type LifecycleView } from '../core/l
 import { deliverPending, FLUSH_CALL_MS } from '../mcp/events.js';
 import { missingEventVariables } from '../mcp/event-args.js';
 import { readOutbox, type EventBody } from '../mcp/outbox.js';
+import { readSent, type SentRecord } from '../mcp/outbox-sent.js';
 import { dropStaleWaits } from '../mcp/stale-waits.js';
 import {
   buildDailySummary,
@@ -42,17 +43,33 @@ function printList(pending: EventBody[], receivers: ReceiverView[]): void {
   for (const event of pending) line(`  ${c.dim(event.at)}  ${event.event}${event.change ? `  ${event.change}` : ''}`);
 }
 
-/** `sdlc events list [--json]`: `{ pending: [event bodies], receivers }`, oldest event first. */
+/** The newest sent records, at most five lines, after the command's own text. */
+function printSent(sent: SentRecord[]): void {
+  if (sent.length === 0) return;
+  line(t('events.sentHeader'));
+  for (const item of sent.slice(0, 5)) {
+    line(t('events.sentLine', {
+      event: item.event,
+      receiver: item.receiver,
+      command: item.by,
+      time: item.at,
+    }));
+  }
+}
+
+/** `sdlc events list [--json]`: `{ pending: [event bodies], receivers, sent }`, oldest event first. */
 export async function eventsListCommand(opts: { json?: boolean }): Promise<void> {
   try {
     const ctx = loadProject();
     const pending = dropStaleWaits(ctx.root, ctx.config, readOutbox(ctx.root))
       .map((queued) => queued.item.event);
     const receivers = receiverViews(ctx);
-    if (opts.json) return printJson({ pending, receivers });
+    const sent = readSent(ctx.root);
+    if (opts.json) return printJson({ pending, receivers, sent });
     printList(pending, receivers);
+    printSent(sent);
   } catch (error) {
-    reportFailure(error, opts.json, { pending: [], receivers: [] });
+    reportFailure(error, opts.json, { pending: [], receivers: [], sent: [] });
   }
 }
 
@@ -70,19 +87,21 @@ function recordWaits(ctx: ProjectContext): void {
   recordAwaiting(ctx.root, ctx.config, views, ctx.stamp);
 }
 
-/** `sdlc events flush [--json]`: delivers now, 10 s per call, `{ delivered, failed }`; exit 0 either way. */
+/** `sdlc events flush [--json]`: delivers now, 10 s per call, `{ delivered, failed, sent }`; exit 0 either way. */
 export async function eventsFlushCommand(opts: { json?: boolean }): Promise<void> {
   try {
     const ctx = loadProject();
     recordWaits(ctx);
-    const result = await deliverPending(ctx.root, ctx.config, { callMs: FLUSH_CALL_MS });
+    const result = await deliverPending(ctx.root, ctx.config, { callMs: FLUSH_CALL_MS }, 'events flush');
     for (const receiver of receiverViews(ctx)) {
       if (receiver.missing.length) warn(`${receiver.missing.join(', ')} is unset`);
     }
-    if (opts.json) return printJson(result);
+    const sent = readSent(ctx.root);
+    if (opts.json) return printJson({ ...result, sent });
     line(t('events.flushed', { delivered: result.delivered, failed: result.failed }));
+    printSent(sent);
   } catch (error) {
-    reportFailure(error, opts.json, { delivered: 0, failed: 0 });
+    reportFailure(error, opts.json, { delivered: 0, failed: 0, sent: [] });
   }
 }
 

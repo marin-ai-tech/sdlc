@@ -15,7 +15,7 @@ import {
   type HarnessStamp,
 } from '../src/core/license.js';
 import { appendLog, LOG_PATH, readLog } from '../src/core/log.js';
-import { plannedPaths } from '../src/core/plan-drift.js';
+import { filesThatChange } from '../src/core/plan-files.js';
 import { assessLicense, detectProjectLicense, isOsiExpression } from '../src/core/project-license.js';
 import { stampArtifacts } from '../src/core/stamp.js';
 import { read, tempDir, write } from './helpers.js';
@@ -109,7 +109,7 @@ describe('provenance in change artifacts', () => {
   });
 
   it('is invisible to plan parsing', () => {
-    expect(plannedPaths(withProvenance(body, community))).toEqual(['src/a.ts']);
+    expect(filesThatChange(withProvenance(body, community))).toEqual(['src/a.ts']);
   });
 });
 

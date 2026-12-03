@@ -1,8 +1,11 @@
+import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseTasks } from '../src/core/tasks.js';
 import { parseFindings, summarizeFindings } from '../src/core/review.js';
 import { withoutCheckboxState } from '../src/core/digest.js';
-import { plannedPaths } from '../src/core/plan-drift.js';
+import { computePlanDrift } from '../src/core/plan-drift.js';
+import { git as readGit } from '../src/core/git.js';
+import { git, initGitRepo, tempDir, write } from './helpers.js';
 
 describe('parseTasks (OpenSpec-compatible semantics)', () => {
   it('counts only x/X as done and every other marker as open', () => {
@@ -55,9 +58,34 @@ describe('withoutCheckboxState', () => {
   });
 });
 
-describe('plannedPaths', () => {
-  it('extracts backticked and bare paths from plan.md', () => {
-    const plan = '- `src/a.ts` (new)\n- tests in test/a.test.ts\n- `package.json`\n- see `sdlc verify` and `npm test`\n- dir `src/lib/`';
-    expect(plannedPaths(plan)).toEqual(['package.json', 'src/a.ts', 'src/lib/', 'test/a.test.ts']);
+describe('computePlanDrift', () => {
+  it('does not treat a path named only in prose as planned', () => {
+    const root = tempDir('sdlc-prose-plan-');
+    initGitRepo(root);
+    write(path.join(root, 'src/a.ts'), 'a\n');
+    write(path.join(root, 'src/c.ts'), 'c\n');
+    git(root, ['add', '-A']);
+    git(root, ['commit', '-qm', 'start']);
+    const base = readGit(root, ['rev-parse', 'HEAD']).stdout;
+    const dir = path.join(root, 'openspec/changes/demo');
+    const plan = [
+      '# Plan',
+      '',
+      'A helper in `src/c.ts` may need a touch.',
+      '',
+      '## Files that change',
+      '',
+      '- `src/a.ts` (modified): the feature.',
+      '',
+    ].join('\n');
+    write(path.join(dir, 'plan.md'), plan);
+    write(path.join(root, 'src/a.ts'), 'a2\n');
+    write(path.join(root, 'src/c.ts'), 'c2\n');
+    git(root, ['add', '-A']);
+    git(root, ['commit', '-qm', 'work']);
+    const drift = computePlanDrift(root, dir, base);
+    expect(drift.plannedPaths).toEqual(['src/a.ts']);
+    expect(drift.plannedPaths).not.toContain('src/c.ts');
+    expect(drift.unplanned).toEqual(['src/c.ts']);
   });
 });
