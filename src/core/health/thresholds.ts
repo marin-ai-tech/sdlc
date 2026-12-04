@@ -20,6 +20,12 @@ export interface HealthThresholds {
   denials: number;
   lockDays: number;
   unstableDays: number;
+  releaseGapDays: number;
+  releaseGapFactor: number;
+  blockedDays: number;
+  convergeRounds: number;
+  convergeFindings: number;
+  featureGapDays: number;
 }
 
 type Kind = 'positive' | 'share' | 'count';
@@ -43,6 +49,12 @@ const FIELDS: Record<string, Field> = {
   denials: { name: 'denials', kind: 'count' },
   lock_days: { name: 'lockDays', kind: 'positive' },
   unstable_days: { name: 'unstableDays', kind: 'positive' },
+  release_gap_days: { name: 'releaseGapDays', kind: 'positive' },
+  release_gap_factor: { name: 'releaseGapFactor', kind: 'positive' },
+  blocked_days: { name: 'blockedDays', kind: 'positive' },
+  converge_rounds: { name: 'convergeRounds', kind: 'count' },
+  converge_findings: { name: 'convergeFindings', kind: 'count' },
+  feature_gap_days: { name: 'featureGapDays', kind: 'positive' },
 };
 
 export const HEALTH_KEYS = Object.keys(FIELDS);
@@ -60,6 +72,12 @@ export const DEFAULT_HEALTH: Readonly<HealthThresholds> = Object.freeze({
   denials: 5,
   lockDays: 7,
   unstableDays: 14,
+  releaseGapDays: 3,
+  releaseGapFactor: 2,
+  blockedDays: 2,
+  convergeRounds: 3,
+  convergeFindings: 3,
+  featureGapDays: 5,
 });
 
 function fits(value: unknown, kind: Kind): boolean {

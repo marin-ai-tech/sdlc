@@ -7,6 +7,8 @@ argument-hint: "[change-id]"
 ---
 Implement the approved plan - Stage 3 (Build). Every step checks its own work before a person sees it.
 
+A change in a sensitive zone, or to an enforcement rule, lives on its own branch until its review is approved.
+
 {{contract}}
 
 **Input**: {{input}}

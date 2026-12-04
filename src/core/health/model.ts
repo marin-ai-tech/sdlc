@@ -5,7 +5,7 @@ import { t, type Locale, type MessageRef } from '../i18n.js';
  * with its facts and a recommended improvement. There is no single score. `title`, `facts` and `recommendation` are
  * English in JSON; text output renders the same catalog keys in the active locale.
  */
-export const HEALTH_AREAS = ['flow', 'quality', 'discipline', 'config'] as const;
+export const HEALTH_AREAS = ['flow', 'quality', 'discipline', 'config', 'delivery'] as const;
 export type HealthArea = (typeof HEALTH_AREAS)[number];
 export const HEALTH_LEVELS = ['bad', 'warn', 'info'] as const;
 export type HealthLevel = (typeof HEALTH_LEVELS)[number];

@@ -182,8 +182,7 @@ files and carry no marker, so SkillForge cannot tie them to their source.
 - On OpenCode a role's skills reach a subagent only as a line in its text. Since sdlc 0.32.1 the stage command, such
   as `/sdlc-build`, prints the texts of the stage's skills itself, up to 48 KiB. A stage started in plain words
   gets only the step that asks the agent to load them, and its report then shows what it loaded.
-- Registry rules reach an agent only as SkillForge installs them. For Codex, Qwen Code and GigaCode it installs none
-  yet.
+- Registry rules reach an agent only as SkillForge installs them. For GigaCode it installs none yet.
 - An agent can edit the team rules block of `AGENTS.md`. `sdlc doctor` names any rule in it, and `sdlc update`
   empties it again.
 - Every line of a here-document body is read as a command. Write a helper file with the editor tool instead.

@@ -2,6 +2,39 @@
 
 All notable changes to sdlc. Versions follow [Semantic Versioning](https://semver.org/); while the major version is 0, a minor version may change behavior.
 
+## 0.37.0 — 2026-12-04
+
+### Added
+- `sdlc health` has a `delivery` area with four warnings about a process that holds back releases and features:
+  `delivery.release_cadence` (the last release is older than the project's own pace while archived changes wait),
+  `delivery.release_blocked` (an active change has had commits on the base branch for days with no release since),
+  `delivery.review_converge` (review rounds keep finding new problems) and `delivery.features` (recent work is all
+  process while feature items are ready). Each names the evidence and the choices a person has; none blocks.
+  Thresholds are `health.release_gap_days` (3), `health.release_gap_factor` (2), `health.blocked_days` (2),
+  `health.converge_rounds` (3), `health.converge_findings` (3) and `health.feature_gap_days` (5). Releases are git
+  tags that match `pace.release_tags` and archived changes with an approved release gate.
+- An optional `pace:` block in `openspec/sdlc.yaml`: `parallel_items` (3), `release_days` (3) and `release_tags`
+  (`v*`). `sdlc next --json` and `sdlc status --json` carry a `pace` object with the review round budget
+  (`loops.review_rounds`, else 3 as advice), the changes in progress and the last release, each with its source;
+  `sdlc status` prints it on one line. Without settings the values are advice only. `sdlc doctor` names a bad value,
+  `sdlc config propose` refuses it, and raising a value is shown as a weakening.
+- The generated `AGENTS.md` has a "How we deliver" section: the full track only for sensitive zones and enforcement
+  rules, a risky change on its own branch until its review is approved, a review round budget with three choices for
+  a person, and releases on the project's cadence. The review, build, plan, release and adopt workflows apply the
+  same rules. They name no numbers: agents read them from `pace`, so a settings change needs no new file. The adopt
+  workflow offers the section to a project whose `AGENTS.md` lacks it.
+
+### Known limits
+- The delivery findings read commits on the base branch: `origin/HEAD`, else `main`, else `master`, else `HEAD`. A
+  team that releases from another branch gets no blocked-release finding.
+- A release gate approval in an archived record counts as a release even when the record was written by hand, so the
+  cadence is a signal, not evidence.
+- An older sdlc refuses a configuration with a `pace:` block or the new `health.*` delivery keys, because it does not
+  know them. Keep the team on one version before you set them.
+- A session opened in a project that lies inside another sdlc project is judged by the nearest project only, an
+  installed skill folder reached through a link still counts as a project of its own, and the writer-lock race from
+  0.30.0 remains (see 0.36.0).
+
 ## 0.36.0 — 2026-12-02
 
 ### Added

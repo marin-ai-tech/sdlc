@@ -239,6 +239,11 @@ into backlog items that Megan orders.
    There is no single score on purpose: a number hides what to do. The command returns exit code 0. It advises; it never
    blocks.
 
+   The delivery findings watch the pace of the whole team. They warn when releases slow down while changes wait,
+   when an unfinished change on the main branch blocks a release, when review rounds keep finding new problems,
+   or when process work crowds out ready features. The numbers the agents work to are in `pace` of
+   `sdlc next --json`; Megan changes them with a config proposal.
+
    | Area | Finding ids |
    |---|---|
    | Flow | `flow.overdue`, `flow.wait`, `flow.stalled`, `flow.deferred` |

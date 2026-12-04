@@ -66,7 +66,7 @@ where you can learn how it works in a change.
   See the [agent team](12-agent-team.md).
 - **Plan:** The artifact that names the work and files before a person authorizes the build.
   See the [user guide](05-guide.md).
-- **Process health:** Findings with facts and recommendations about flow, quality, discipline and configuration.
+- **Process health:** Findings with facts and recommendations about flow, quality, discipline, configuration and delivery.
   See [process health](13-process-health.md).
 
 ## 🧭 R–W

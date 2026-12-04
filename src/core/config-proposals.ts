@@ -9,6 +9,7 @@ import { writeTextAtomic } from './fs-utils.js';
 import { editYamlText } from './yaml-text-edit.js';
 import { integrationUnknownKeys } from './config-integration-findings.js';
 import { isLoopsKey, loopsMinimum, parseLoops } from './loop-budget.js';
+import { isPaceKey, paceMinimum, parsePace } from './pace.js';
 import { unstableWeakeningWarnings } from './verify-unstable.js';
 import { reuseWeakeningWarnings } from './verify-reuse.js';
 import { verifyCommandWarnings } from './verify-rename.js';
@@ -59,7 +60,7 @@ export function validateContent(text: string, target: ConfigTarget): void {
     : ['version', 'schema', 'cli', 'statusline', 'stages', 'project', 'mcp', 'events', 'issues',
       'team', 'packs', 'board', 'context', 'tools', 'delivery', 'gates', 'roles', 'verify',
       'review', 'release', 'enforcement', 'license', 'log', 'rework', 'health', 'questions',
-      'design', 'locale', 'layout', 'plugins', 'plugin_policies', 'loops'];
+      'design', 'locale', 'layout', 'plugins', 'plugin_policies', 'loops', 'pace'];
   for (const key of Object.keys(value)) {
     if (!keys.includes(key)) {
       throw new SdlcError('invalid_config', { key: 'config.error.unknownKey', params: { key } });
@@ -71,6 +72,13 @@ export function validateContent(text: string, target: ConfigTarget): void {
     if (invalid) {
       const key = isLoopsKey(invalid) ? 'config.error.loopsValue' : 'config.error.unknownKey';
       throw new SdlcError('invalid_config', { key, params: { key: invalid, minimum: loopsMinimum(invalid) } });
+    }
+    const invalidPace = parsePace(value as Record<string, unknown>).invalid[0];
+    if (invalidPace) {
+      const key = isPaceKey(invalidPace) ? 'config.error.paceValue' : 'config.error.unknownKey';
+      throw new SdlcError('invalid_config', {
+        key, params: { key: invalidPace, minimum: paceMinimum(invalidPace) },
+      });
     }
     const unknown = integrationUnknownKeys(value as Record<string, unknown>)[0];
     if (unknown) {

@@ -69,9 +69,9 @@ October 2026):
 - **Backlog in the repository** — epics and items in `openspec/backlog.md`, GitHub issues and alerts as items; people
   set the order.
 - **Review** — passes and lenses from `REVIEW.md`, findings by severity, plan drift, a suggested reviewer.
-- **Health, audit and reports** — `sdlc health` findings with recommendations, lead times, waits on people, reworks
-  and their reasons, an evidence bundle for auditors, release notes from the delta specs, a Markdown/HTML report and
-  an offline dashboard.
+- **Health, audit and reports** — `sdlc health` findings with recommendations, delivery that stalls, lead times,
+  waits on people, reworks and their reasons, an evidence bundle for auditors, release notes from the delta specs, a
+  Markdown/HTML report and an offline dashboard.
 - **Help that knows the project** — `sdlc next` names who acts next and the exact command, `sdlc explain` says why a
   change is stuck, `sdlc guide` and a seven-step tour answer how sdlc works; every hook denial links to its
   explanation.

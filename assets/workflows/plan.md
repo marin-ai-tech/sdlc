@@ -31,5 +31,6 @@ Produce the implementation plan - Stage 3 (Build). Nothing is implemented withou
   review. Announce each switch; neither role grants gate authority. Offer a concrete artifact commit draft when
   the plan is ready, following the project's commit policy and without beginning implementation before approval.
 - Do not edit project code in this workflow.
+- A change in a sensitive zone, or to an enforcement rule, lives on its own branch until its review is approved.
 - Plans name concrete files and concrete tests; "explore the codebase" or "figure out X" is not a task - do that discovery now.
 - If the plan reveals the spec is wrong, stop and propose a spec revision (the spec gate will need re-approval) rather than planning around it.

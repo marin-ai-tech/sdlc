@@ -987,7 +987,7 @@ What it does not follow:
 
 ### Project health and explaining a change
 
-`sdlc health [--json]` lists findings about process flow, quality, discipline, and configuration:
+`sdlc health [--json]` lists findings about process flow, quality, discipline, configuration, and delivery:
 
 - **Flow:** long or overdue waits, inactive changes, and old deferred work.
 - **Quality:** first-pass verification, common rework reasons, plan drift, open review findings, and scenarios
@@ -997,6 +997,8 @@ What it does not follow:
 - **Configuration:** missing verification commands, enforcement off or warn, one person in every role, signing off,
   stale context packs, `sdlc doctor` problems, and a test file listed in `verify.unstable` longer than
   `health.unstable_days` (default 14). Health only reports it; a person removes the file by a config proposal.
+- **Delivery:** slow releases while changes wait, a release blocked by an unfinished change, review that does not
+  converge, and process work crowding out ready features. See [Process health](13-process-health.md).
 
 Each finding has a level (`bad`, `warn`, `info`), facts, and a recommendation. There is no single score.
 The command always exits 0. `/sdlc:health` explains findings and drafts chosen improvements as backlog items

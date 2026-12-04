@@ -27,6 +27,11 @@ Review the change - Stage 5 (Deploy). Every change gets the same passes with sev
 4. **Write `review.md`** from `sdlc instructions review --change <id> --json`. Each finding: `### F<n> [important|nit|pre-existing][pass-or-lens] <title>` with the bullets `- **Where**:`, `- **Detail**:`, `- **Fix**:` and `- **Status**: open` (a status outside that bold bullet is not read). Rank by severity; respect the nit cap. Fill `## Coverage` with one line per pass and lens: a finding count or `none found — checked: <specific work checked>`.
    Write it to the response's `resolvedOutputPath`.
 5. **Fix loop.** For each finding with a genuine choice, use {{tool:ask}} to offer fix, defer, or accept with a recommendation and consequences. Fix important findings with the build discipline, re-run `sdlc verify --change <id>`, and set `fixed (<commit or note>)`. Nits: fix cheaply or mark `accepted (<reason>)`. For deferred work, run `sdlc defer add "<title>" --why "<why>" --change <id> --finding <F-id>` and set `- **Status**: deferred (D<n>)` using the returned id.
+   Review rounds have a budget: read `pace.review_rounds` (budget and used) in `sdlc next --json`.
+   When the change reaches the budget, stop the fix loop and never start another round. A person
+   chooses: ship with named limits (each limit recorded with `sdlc defer add`), revert, or split the root cause
+   into its own item first (`sdlc backlog add`). Extending the budget is the person's
+   `sdlc config propose --set loops.review_rounds=<n>` and apply.
 6. **Check**: `sdlc review check --change <id>` must report zero open blocking findings. Run it after each fix round, not only at the end: each run on new code or a new review.md records a review round for the audit.
    For each verified fix, offer the concrete change/task commit draft with literal paths and required trailers.
    Where project rules reserve commits, the person runs or confirms it; the reviewer role grants no commit authority.

@@ -8,7 +8,7 @@ Everyone sees where things stand, and the team sees where the process suffers.
 ```bash
 sdlc next --me                                  # what waits for you, with the command
 sdlc explain --change basic-arithmetic          # why a change is where it is
-sdlc health                                     # findings on flow, quality, discipline and configuration
+sdlc health                                     # findings on flow, quality, discipline, configuration, delivery
 sdlc report --format html --out report.html     # the dashboard page
 sdlc audit                                      # lead times, waits, reworks, participation of people
 sdlc log --limit 20                             # every decision with the sdlc version that recorded it

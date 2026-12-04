@@ -43,6 +43,7 @@ import { isFile, isWithin } from '../core/fs-utils.js';
 import { formatIdentity, gitIdentity } from '../core/git.js';
 import { evaluateChange, sharedFingerprint, type LifecycleView } from '../core/lifecycle.js';
 import { loopBudgetWarnings } from '../core/loop-budget.js';
+import { paceStatusLine, paceWarnings, readPaceSnapshot, type PaceSnapshot } from '../core/pace.js';
 import { splitProposalWarnings } from '../core/split-estimate.js';
 import { approvalAvailabilityWarnings } from '../core/approval-availability.js';
 import { recordAwaiting } from '../core/awaiting.js';
@@ -181,7 +182,7 @@ function overlapsFor(ctx: ProjectContext): Overlap[] {
 /** Extra, cross-cutting warnings for one change (base drift, overlaps). */
 function changeWarnings(ctx: ProjectContext, view: LifecycleView, overlaps: Overlap[]): string[] {
   const warnings = [...view.warnings, ...approvalAvailabilityWarnings(ctx.root, ctx.config, view),
-    ...loopBudgetWarnings(ctx.root, view), ...splitProposalWarnings(ctx.root,
+    ...loopBudgetWarnings(ctx.root, view), ...paceWarnings(ctx.root), ...splitProposalWarnings(ctx.root,
       { id: view.change, dir: view.dir, archived: view.archived })];
   const state = readChangeState(view.dir);
   const base = state.gates.spec?.approvals?.at(-1)?.base;
@@ -216,7 +217,8 @@ function stageTitleText(view: LifecycleView): string {
   return t(`stage.${view.stage}`);
 }
 
-function printDetailed(view: LifecycleView, warnings: string[], invocationHint: (wf: string) => string): void {
+function printDetailed(view: LifecycleView, warnings: string[], invocationHint: (wf: string) => string,
+  pace?: PaceSnapshot): void {
   const header = t('status.header', { kind: view.kind, risk: view.risk, track: view.track, schema: view.schema });
   line(`${c.bold(view.change)}  ${c.dim(`[${header}]`)}`);
   line(`  ${t('status.stage').padEnd(10)}${c.bold(stageTitleText(view))}`);
@@ -247,6 +249,7 @@ function printDetailed(view: LifecycleView, warnings: string[], invocationHint: 
   line(`  ${t('status.next').padEnd(10)}${actorLabel(view)}: ${nextText(view)}`);
   if (view.next.cli) line(`             ${c.cyan(`$ ${view.next.cli}`)}`);
   else if (view.next.workflow && view.next.actor === 'agent') line(`             ${c.cyan(invocationHint(view.next.workflow))}`);
+  if (pace) line(`  ${paceStatusLine(pace)}`);
   for (const w of warnings) warn(`${view.change}: ${w}`);
 }
 
@@ -309,9 +312,12 @@ export async function statusCommand(opts: StatusOptions): Promise<void> {
       const view = evaluateChange(ctx.root, ref, ctx.config);
       recordAwaiting(ctx.root, ctx.config, view, ctx.stamp);
       const warnings = [...changeWarnings(ctx, view, overlaps), ...rootArtifactHints(ctx.root, ref)];
-      if (opts.json) return printJson({ change: { ...view, warnings }, root: { path: ctx.root }, harness: ctx.stamp });
+      const pace = readPaceSnapshot(ctx.root, view.change);
+      if (opts.json) {
+        return printJson({ change: { ...view, warnings }, root: { path: ctx.root }, harness: ctx.stamp, pace });
+      }
       if (opts.markdown) return line(`${markdownReport(view, warnings)}\n\n${reportFooter(ctx)}`);
-      return printDetailed(view, warnings, invocation);
+      return printDetailed(view, warnings, invocation, pace);
     }
     const refs = [...listActiveChanges(ctx.paths), ...(opts.archived ? listArchivedChanges(ctx.paths) : [])];
     const fingerprint = sharedFingerprint(ctx.root);
@@ -324,7 +330,10 @@ export async function statusCommand(opts: StatusOptions): Promise<void> {
       }
     });
     recordAwaiting(ctx.root, ctx.config, views.filter((v) => !('error' in v)), ctx.stamp);
-    if (opts.json) return printJson({ changes: views, overlaps, root: { path: ctx.root }, harness: ctx.stamp });
+    const pace = readPaceSnapshot(ctx.root);
+    if (opts.json) {
+      return printJson({ changes: views, overlaps, root: { path: ctx.root }, harness: ctx.stamp, pace });
+    }
     if (opts.markdown) {
       const reports = views.map((v) => ('error' in v ? `### ${v.change}\n\n${(v as { error: string }).error}` : markdownReport(v, v.warnings)));
       return line(`${reports.join('\n\n---\n\n')}\n\n${reportFooter(ctx)}`);
@@ -348,6 +357,7 @@ export async function statusCommand(opts: StatusOptions): Promise<void> {
       const suffix = misplaced.length ? `; ${misplaced.join('; ')}` : '';
       line(`${v.change.padEnd(width)}  ${v.stage.padEnd(9)} ${next}${suffix}`);
     }
+    line(paceStatusLine(pace));
     for (const o of overlaps) {
       warn(t('warn.requirementChanged', { requirement: o.requirement, capability: o.capability, changes: o.changes.map((x) => `${x.change}:${x.op}`).join(', ') }));
     }
@@ -367,7 +377,9 @@ export async function nextCommand(opts: { change?: string; json?: boolean }): Pr
       if (item) {
         const next = { actor: 'agent', action: 'start-backlog-item', item: item.id,
           message: `Start backlog item ${item.id}: ${item.title}.`, cli: `${ctx.config.cli} backlog start ${item.id}` };
-        if (opts.json) printJson({ change: null, stage: null, next, root: { path: ctx.root } });
+        const pace = readPaceSnapshot(ctx.root);
+        if (opts.json) printJson({ change: null, stage: null, next, warnings: paceWarnings(ctx.root),
+          root: { path: ctx.root }, pace });
         else line(`${item.id}: ${next.message}\n$ ${next.cli}`);
         return;
       }
@@ -377,11 +389,12 @@ export async function nextCommand(opts: { change?: string; json?: boolean }): Pr
     view.next = mergedTaskHint(ctx.root, ref, view.next);
     const warnings = [...view.warnings, ...approvalAvailabilityWarnings(ctx.root, ctx.config, view),
       ...rootArtifactHints(ctx.root, ref), ...loopBudgetWarnings(ctx.root, view),
-      ...splitProposalWarnings(ctx.root, ref)];
+      ...paceWarnings(ctx.root), ...splitProposalWarnings(ctx.root, ref)];
     recordAwaiting(ctx.root, ctx.config, view, ctx.stamp);
     if (opts.json) {
+      const pace = readPaceSnapshot(ctx.root, view.change);
       printJson({ change: view.change, stage: view.stage, stageTitle: view.stageTitle,
-        track: view.track, next: view.next, warnings, root: { path: ctx.root } });
+        track: view.track, next: view.next, warnings, root: { path: ctx.root }, pace });
       return;
     }
     line(`${c.bold(view.change)}: ${stageTitleText(view)}`);

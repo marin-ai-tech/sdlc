@@ -7,6 +7,9 @@ argument-hint: "[change-id]"
 ---
 Prepare the release - Stage 5 (Deploy). The agent does everything up to the production gate and nothing past it.
 
+Release on the project's cadence. Read `pace.release` in `sdlc next --json` (days, last release, days since).
+Ship from what is accepted.
+
 {{contract}}
 
 **Input**: {{input}}

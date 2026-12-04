@@ -68,6 +68,12 @@ in the main guide so every agent follows the same project policy.
 `sdlc init` creates `AGENTS.md` from the template when the project has none, even without a layout mode. For Claude
 Code it also creates the thin `CLAUDE.md` when that is missing. An existing file is never replaced.
 
+The template has a "How we deliver" section. It keeps the full track for sensitive zones and enforcement rules
+and a risky change on its own branch until its review is approved. It sets a review round budget with three
+choices for a person and a release on the project's cadence. It names no numbers: agents read them from `pace`
+in `sdlc next --json`, so a settings change needs no new file. The adopt workflow offers the section to a
+project whose `AGENTS.md` lacks it and leaves hand edits alone.
+
 The template has a block for the team's rules, between `<!-- sdlc:rules:start -->` and `<!-- sdlc:rules:end -->`.
 The block holds no registry rule: SkillForge installs those with
 `skillforge sync --type rule --runtime <agent>`. `sdlc update` empties a block that still holds one, and

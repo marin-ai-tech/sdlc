@@ -24,6 +24,9 @@ Gates protect decisions, but the team also needs to see friction around them. Us
 | Rework loops | After `rework.max_cycles`, `next` asks a person to take over or review scope. |
 | Verify and review loops | At a `loops:` budget, `next` hands the step to a person; `discipline.loop_budget`. |
 | Repeated runs and rounds | `quality.repeat_runs` and `quality.review_rounds` warn at three; `loops.*` tunes them. |
+| Delivery that stalls | Four `delivery.*` findings: slow releases, a blocked release, review that does not converge, no features. |
+| Delivery numbers for agents | `sdlc next --json` and `status` show `pace`: round budget, items in progress, release cadence. |
+| Delivery rules for agents | The generated AGENTS.md and workflows say how to keep releases moving; numbers come from `pace`. |
 | Approval trace | `sdlc approve` proposes an `SDLC-Approval` commit trailer; `approvals verify` finds it. |
 | Evidence limits | `verification.md` names "Not run / limits", untouched planned files and attachments. |
 | Policy waiver | `auto_waive` matches kind or track for intent, spec or plan. |
@@ -121,7 +124,7 @@ Health findings tell you what happened and recommend a next step. They do not co
 
 ### What health looks at
 
-The findings cover four areas. A bad finding can add a session-start hint; a warning stays in the health report.
+The findings cover five areas. A bad finding can add a session-start hint; a warning stays in the health report.
 
 - **Flow:** overdue gates (bad), long waits on people, inactive changes and old deferred work.
 - **Quality:** first-pass verification, the dominant rework reason and plan drift.
@@ -134,9 +137,57 @@ The findings cover four areas. A bad finding can add a session-start hint; a war
   The finding names the file, the backlog item that should fix it and the days it has been listed.
   Health only reports it. It does not skip, retry or remove anything, and the list changes only by a person's
   config proposal.
+- **Delivery:** whether the process itself holds back releases and features. All four findings are warnings.
+  - `delivery.release_cadence`: the last release is older than the project's own pace while archived changes wait.
+    The limit is the larger of `health.release_gap_days` (3) and `health.release_gap_factor` (2) times the median
+    gap between releases in the health window.
+  - `delivery.release_blocked`: an active change has had commits on the base branch for `health.blocked_days` (2)
+    or more with no release since, while other work waits. Options: its own branch, ship with named limits, revert.
+  - `delivery.review_converge`: a change has `health.converge_rounds` (3) or more review rounds and the latest
+    round still found `health.converge_findings` (3) or more new findings. A person chooses one of three:
+    ship with named limits, revert, or split the root cause into its own item first.
+  - `delivery.features`: changes were archived in the last `health.feature_gap_days` (5) days, none of them a
+    feature, while feature items are ready. It names the oldest ready feature.
 
 The session start looks only at findings that can be bad because that check is cheap.
 The dashboard skips expensive doctor, plan drift and trace checks. `sdlc health` looks at everything.
+
+### Releases have stopped
+
+A team released several times a day. Then one risky change went through round after round of review on the
+main branch, and nothing shipped for four days. Health raises the stall before the next week starts:
+
+- `delivery.release_cadence` names the last release, the days since it, the usual gap and each change waiting.
+- `delivery.release_blocked` names the change on the base branch, its age, its risk and its review rounds.
+- `delivery.review_converge` shows the new findings of each round, for example `16, 10, 8`.
+
+A person then picks one of the named choices. The findings change nothing on their own.
+
+These four findings were checked against this project's own history. They are raised for the week releases stopped
+and stay silent for the weeks it released daily.
+
+### The pace block
+
+`openspec/sdlc.yaml` can hold an optional `pace:` block with the numbers behind the delivery rules:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `pace.parallel_items` | 3 | changes in progress at once |
+| `pace.release_days` | 3 | the release cadence the team aims at |
+| `pace.release_tags` | `v*` | which git tags are releases |
+
+The review round budget stays `loops.review_rounds`. `sdlc next --json` and `sdlc status --json` show a `pace`
+object with each value, its source (`settings` or `default`) and what the change at hand used. `sdlc status`
+prints the same on one line.
+
+Without settings the defaults are advice: the agent reads them, but `next` hands the step to a person only when a
+person set `loops.review_rounds`. A bad value never stops a command. `sdlc doctor` names it, and
+`sdlc config propose` refuses it. Raising a value is shown as a weakening, and only a person applies a proposal.
+
+Releases are the matching tags and the archived changes whose release gate was approved.
+The values an economy plugin may propose from measured cost are these keys and `loops.review_rounds`.
+Each needs a measurement: review rounds and their cost for the budget, verify minutes and waits for the
+parallel limit, and the time from an accepted change to its release for the cadence.
 
 ### A monthly look at the process
 
@@ -284,6 +335,8 @@ Use these commands to inspect health, answer questions and follow up on findings
 | `sdlc approve <gate> --note "…"` | person | a re-approval after a rework with nothing changed |
 | `sdlc approvals verify` | anyone | signatures and approval trailers |
 | `sdlc backlog move` | person | orders the drafted improvements |
+| `sdlc next --json` | anyone, the agent too | the next step and the `pace` values with what is used |
+| `sdlc config propose --set pace.<key>=<value>` | anyone; a person applies | changes a delivery number |
 
 The `--since` or `--days` option replaces `health.window_days` for one run.
 An unwindowed health run records `health.degraded` or `health.recovered` in the log.
@@ -302,6 +355,12 @@ These limits matter when you interpret health and decide whether a gate can move
 - A change record with answers uses format version 3. Keep the team on a compatible sdlc installation.
 - Health has no single score on purpose: a number hides what to do.
 - A tool that answers `--version` very slowly is still found, but its version may stay unknown in `sdlc doctor`.
+- The delivery findings read commits on the base branch: `origin/HEAD`, else `main`, else `master`, else `HEAD`.
+  A team that releases from another branch gets no blocked-release finding.
+- A change counts as delivered when it is archived. A release gate approval in an archived record counts as a
+  release even when the record was written by hand, so the cadence is a signal, not evidence.
+- An older sdlc refuses a configuration that sets the new `health.*` delivery keys, because it does not know them.
+  Keep the team on one version before you set them.
 
 ## 📚 Terms
 

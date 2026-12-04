@@ -207,7 +207,7 @@ These observations came from comparing the dashboard, report and audit.
 ## Terms
 
 - [Audit](glossary.md#-ad): recorded decisions and verification for a project or change.
-- [Process health](glossary.md#-ip): findings about flow, quality, discipline and configuration.
+- [Process health](glossary.md#-ip): findings about flow, quality, discipline, configuration and delivery.
 - [Waiver](glossary.md#-rw): a recorded decision to skip a gate.
 
 ## See also

@@ -36,6 +36,33 @@ Orientation:
 - `{{cli}} status` — where the project is in the lifecycle
 - `{{cli}} next` — suggested next step and why
 
+## How we deliver
+
+Use the full track (intent, spec, plan, independent check) only for the sensitive zones named in the
+project's security document and for enforcement rules. Use the lite track for the rest. The person
+chooses the track (`sdlc track set` is a person's command).
+
+A change in a sensitive zone, or to an enforcement rule, lives on its own branch
+until its review is approved, so the main branch stays releasable.
+
+Review rounds have a budget. Read it in `sdlc next --json` (`pace.review_rounds`: budget and used).
+When the change reaches it, the agent stops the fix loop and never starts another round. A person
+chooses: ship with named limits (each limit recorded with `sdlc defer add`), revert, or split the root cause
+into its own item first (`sdlc backlog add`). Extending the budget is the person's
+`sdlc config propose --set loops.review_rounds=<n>` and apply.
+
+When a class of finding returns after two fixes, stop and name the item that closes the class,
+instead of fixing the next example.
+
+Release on the project's cadence (`pace.release` in `sdlc next --json`: days, last release, days
+since), from what is accepted.
+
+Per-round acceptance (replays, probes, timings) runs as one repeatable command, not as steps by hand.
+
+A test that fails once and passes alone goes to `verify.unstable` in `openspec/sdlc.yaml` with the backlog
+item that fixes it, through `sdlc config propose`. Never skip, weaken or make it optional. After a failure,
+rerun only the failed checks: `sdlc verify --failed --change <id>`.
+
 ## Checks
 
 Run the project verify commands before claiming a change is done:
@@ -52,9 +79,6 @@ Run the project verify commands before claiming a change is done:
 6. Prefer small, reversible steps; do not invent scope.
 7. Change `openspec/sdlc.yaml` and `openspec/roles.yaml` only through a settings proposal:
    `sdlc config propose` and the `sdlc-config` workflow. A person applies the proposal.
-8. A test that fails once and passes alone goes to `verify.unstable` in `openspec/sdlc.yaml` with the backlog
-   item that fixes it, through `sdlc config propose`. Never skip, weaken or make it optional. After a failure,
-   rerun only the failed checks: `sdlc verify --failed --change <id>`.
 
 <!-- sdlc:rules:start -->
 ## Team rules

@@ -34,7 +34,7 @@ import { pluginReports } from '../plugins/catalog.js';
 import { writerLockFindings } from './doctor-locks.js';
 import { toDiagnostic } from './errors.js';
 import { teamRulesFindings } from './doctor-rules.js';
-import { loopChecks } from './doctor-loops.js';
+import { budgetSettingChecks } from './doctor-pace.js';
 import { verifyNameChecks } from './doctor-verify-names.js';
 
 /**
@@ -311,7 +311,7 @@ function projectConfigChecks(
     : tt('doctor.logOff');
   out.add('project log', 'ok', logMessage);
   out.list.push(...writerLockFindings(root, config.cli));
-  out.list.push(...loopChecks(root));
+  out.list.push(...budgetSettingChecks(root));
   out.list.push(...verifyNameChecks(root, config));
   mcpVariablesCheck(out, config, env);
   mcpAgentExposureCheck(out, config);

@@ -251,6 +251,11 @@ Mechanics:
   - `verify_minutes` and `comparable_min` feed a split proposal (`src/core/split-estimate.ts`): an estimate from
     archived packages shown as a warning in status, next and the plan approval; it never changes the next step.
   - A person's own step stays and gets a warning; `sdlc health` reports `discipline.loop_budget`.
+- **Pace:** the optional top-level `pace:` section (`parallel_items`, `release_days`, `release_tags`) is read the same
+  soft way by `src/core/pace.ts`. `next --json` and `status --json` carry a `pace` object with the round budget
+  (`loops.review_rounds`, else 3 as advice), the changes in progress and the last release. Releases come from
+  `src/core/release-history.ts`: matching git tags and archived changes with an approved release gate.
+  `sdlc doctor` reports bad keys through `src/core/doctor-pace.ts`; `config propose` refuses them.
 - **Answers:** `sdlc answer` (human-only, in HUMAN_COMMANDS) writes the answer into the artifact and an `answers` entry
   into `.sdlc.yaml` (artifact, exact question text, answer, who, when, `seq`); `sdlc approve intent|spec` refuses with
   `open_questions` while a question of intent.md, proposal.md or design.md has no matching entry (`src/core/answers.ts`,
@@ -598,6 +603,9 @@ Supporting implementations include:
   A test keeps them in sync.
 - `health` uses `src/core/health/` to collect findings by area. `signal.ts` logs `health.degraded` and
   `health.recovered` and builds the session-start line.
+  - The delivery area is a pure function of a delivery history at a time (`delivery.ts`). `delivery-history.ts`
+    reads releases, changes, commits with an `SDLC-Change` trailer on the base branch, review rounds from the log
+    and ready backlog items once per run.
 - `explain --change <id>` uses `src/core/explain.ts` to read the lifecycle view without writing.
 
 Every command except `statusline`, `dashboard`, `mcp serve`, `hook` and `openspec` has `--json` diagnostics with

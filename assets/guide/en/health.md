@@ -13,7 +13,7 @@ sdlc health
 sdlc health --json
 ```
 
-- Each finding has an area (flow, quality, discipline, config), a level (`bad`, `warn`, `info`), the facts and a
+- Each finding has an area (flow, quality, discipline, config, delivery), a level (`bad`, `warn`, `info`), the facts and a
   recommended improvement. There is no single score: a number hides what to do.
 - Flow: gates that wait too long or are overdue, changes with no activity, deferred work that never closes.
 - Quality: verification that rarely passes the first time, the most common rework reason, plan drift, open review
@@ -26,6 +26,9 @@ sdlc health --json
 - Configuration also reports a test file that has been on `verify.unstable` for longer than `unstable_days`.
   The finding is a warning. It names the file, the backlog item and the days listed.
   Fix the test and ask a person to remove the file with a config proposal. Nothing removes it by itself.
+- Delivery: releases slower than the project's own pace while changes wait, an unfinished change on the base
+  branch blocking a release, review rounds that keep finding new problems, and process work crowding out ready
+  features. Each names the person's choices. The `pace` object of `sdlc next --json` shows the delivery numbers.
 - It always exits 0: it advises, it never blocks.
 
 Thresholds live under `health` in `openspec/sdlc.yaml`; every key has a default:

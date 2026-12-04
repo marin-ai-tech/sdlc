@@ -11,6 +11,9 @@ import { loopBudgetFinding, repeatRunsFinding, reviewRoundsFinding } from './loo
 import {
   denialsFinding, forcedArchiveFinding, liteBehaviourFinding, restaleFinding, testLockFinding, waiversFinding,
 } from './discipline.js';
+import {
+  deliveryBlockedFinding, deliveryCadenceFinding, deliveryConvergeFinding, deliveryFeaturesFinding,
+} from './delivery-history.js';
 import { branchesFinding, deferredFinding, overdueFinding, stalledFinding, waitFinding } from './flow.js';
 import {
   countFindings, orderFindings, renderFinding, type Finding, type FindingDraft, type HealthCounts,
@@ -45,6 +48,10 @@ const COLLECTORS: CollectorEntry[] = [
   { id: 'flow.stalled', run: stalledFinding, cost: 'normal' },
   { id: 'flow.deferred', run: deferredFinding, cost: 'normal' },
   { id: 'flow.branches', run: branchesFinding, cost: 'normal' },
+  { id: 'delivery.release_cadence', run: deliveryCadenceFinding, cost: 'expensive' },
+  { id: 'delivery.release_blocked', run: deliveryBlockedFinding, cost: 'expensive' },
+  { id: 'delivery.review_converge', run: deliveryConvergeFinding, cost: 'expensive' },
+  { id: 'delivery.features', run: deliveryFeaturesFinding, cost: 'expensive' },
   { id: 'quality.first_pass', run: firstPassFinding, cost: 'normal' },
   { id: 'quality.rejections', run: rejectionsFinding, cost: 'normal' },
   { id: 'quality.rework_reason', run: reworkReasonFinding, cost: 'normal' },

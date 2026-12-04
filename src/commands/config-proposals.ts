@@ -20,6 +20,7 @@ import { allChanges } from '../core/approval-signatures.js';
 import { exportApprovals } from '../core/evidence-export.js';
 import { projectPaths } from '../core/project.js';
 import { parseLoops } from '../core/loop-budget.js';
+import { paceWeakeningWarnings } from '../core/pace.js';
 
 interface Options { json?: boolean; target?: string; set?: string[]; file?: string; reason?: string; yes?: boolean;
   note?: string }
@@ -127,13 +128,16 @@ function warnings(root: string, proposal: ConfigProposal): string[] {
     loopWarnings.push('loops.comparable_min is higher or removed');
   }
   return [...weakeningWarnings(parseConfig(parse(current)), parseConfig(content)),
-    ...integrationEmptyWarnings(content), ...loopWarnings];
+    ...integrationEmptyWarnings(content), ...loopWarnings,
+    ...paceWeakeningWarnings(parse(current) as Record<string, unknown>, content)];
 }
 
 function localizedWarning(warning: string): string {
   const loop = /^(loops\.(?:review_rounds|verify_runs|verify_minutes|comparable_min)) is higher or removed$/
     .exec(warning);
   if (loop) return t('config.warning.loopBudget', { key: loop[1] });
+  const paceRaise = /^(pace\.(?:parallel_items|release_days)) is higher$/.exec(warning);
+  if (paceRaise) return t('config.warning.paceRaise', { key: paceRaise[1] });
   if (warning === 'enforcement mode is lower') return t('config.warning.enforcement');
   if (warning === 'signing is lower') return t('config.warning.signing');
   if (warning === 'signing_since is later or newly added') return t('config.warning.signingSince');
