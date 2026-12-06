@@ -261,7 +261,8 @@ Mechanics:
   `open_questions` while a question of intent.md, proposal.md or design.md has no matching entry (`src/core/answers.ts`,
   `open-questions.ts`); the check runs at approval, so earlier approvals stand.
 - **Base drift:** on spec approval, the digests of the main specs that the change modifies are recorded. If another
-  change has modified them in the meantime, `status` warns.
+  change has modified them in the meantime, `status` warns. The archive also warns and records that drift.
+  Recorded keys that are not safe capability names are skipped.
 - **Gate modules:** the lifecycle code (`src/core/lifecycle.ts`) is split into one module per gate. Nothing changes in
   behaviour.
 - **The judge:** `gates.<g>.judge` (parsed in `src/core/judge-config.ts`) adds a blocker to an approval gate

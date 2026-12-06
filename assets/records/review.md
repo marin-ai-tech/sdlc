@@ -31,4 +31,4 @@
 
 ## Plan drift
 
-<!-- Files changed but not in plan.md, and planned files not touched - each with an explanation. -->
+<!-- Files changed but not listed under "Files that change", and planned files not touched. Explain each. -->

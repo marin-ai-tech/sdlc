@@ -643,7 +643,7 @@ The [main glossary](../glossary.md) gives you a broader set of process terms.
 | inbox | MCP check results from runs outside an agent session, for the agent's next session |
 | health finding | one observation of `sdlc health`: area, level, facts, recommendation |
 | trace gap | a requirement without a scenario, a scenario without evidence, a task without a commit, a finding without a status |
-| plan drift | files changed but not in the plan, and planned files not touched |
+| plan drift | files changed but not listed under "Files that change", and planned files not touched |
 | judge | an independent model or tool that checks a gate's artifacts by a rubric before a person approves (`gates.<g>.judge`, `sdlc judge`) |
 | verdict | the judge's answer `{ pass, route, rework }`, bound to the digest of the artifacts; evidence only, never an approval |
 | extension pack | a pack whose lenses, workflows and checks a person accepts with `sdlc team accept --pack <name>`; pinned to a commit or an exact version |

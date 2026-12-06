@@ -55,6 +55,7 @@ function showDraft(draft: Draft): void {
   line(t('adopt.inactive', { count: draft.inactiveCount }));
   showRoles(draft);
   showUnresolved(draft);
+  if (draft.delivery_rules) line(`\n${draft.delivery_rules}\n`);
   line(t('adopt.apply', { command: draft.apply }));
 }
 

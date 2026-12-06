@@ -79,32 +79,33 @@ function proposalValidation(proposal: ConfigProposal): { validation: string; val
   }
 }
 
-function warnings(root: string, proposal: ConfigProposal): string[] {
+function warnings(root: string, proposal: ConfigProposal): { weakening: string[]; notes: string[] } {
   const current = fs.readFileSync(targetFile(root, proposal.target), 'utf8');
   if (proposal.target === 'roles') {
     const before = parseRolesFile(current);
     const after = parseRolesFile(proposal.content);
-    const result: string[] = [];
+    const weakening: string[] = [];
+    const notes: string[] = [];
     const rank = { off: 0, warn: 1, required: 2 };
-    if (rank[after.signing] < rank[before.signing]) result.push('signing is lower');
+    if (rank[after.signing] < rank[before.signing]) weakening.push('signing is lower');
     const beforeSince = before.signingSince ? resolveSigningSince(root, before.signingSince) : undefined;
     const afterSince = after.signingSince === before.signingSince
       ? beforeSince : after.signingSince ? resolveSigningSince(root, after.signingSince) : undefined;
     const movesCutoff = beforeSince && afterSince && afterSince !== beforeSince
       && isPreSigningCommit(root, beforeSince, afterSince);
     if (after.signingSince && (!before.signingSince || movesCutoff)) {
-      result.push('signing_since is later or newly added');
+      weakening.push('signing_since is later or newly added');
     }
     if (before.signing === 'off' && after.signing !== 'off' && !after.signingSince) {
       const unsigned = exportApprovals(root, allChanges(projectPaths(root)), after)
         .filter((approval) => approval.signature === 'unsigned').length;
-      if (unsigned) result.push(`${unsigned} approvals are unsigned and will fail sdlc approvals verify; `
+      if (unsigned) notes.push(`${unsigned} approvals are unsigned and will fail sdlc approvals verify; `
         + 'set signing_since to keep them as pre-signing');
     }
     for (const [role, people] of Object.entries(before.roles)) {
-      if (people.length && !(after.roles[role]?.length)) result.push(`${role} role is empty`);
+      if (people.length && !(after.roles[role]?.length)) weakening.push(`${role} role is empty`);
     }
-    return result;
+    return { weakening, notes };
   }
   const content = parse(proposal.content) as Record<string, unknown>;
   const beforeConfig = parseLoops(parse(current) as Record<string, unknown>);
@@ -127,9 +128,10 @@ function warnings(root: string, proposal: ConfigProposal): string[] {
   if (afterSplit.comparableMin > beforeSplit.comparableMin) {
     loopWarnings.push('loops.comparable_min is higher or removed');
   }
-  return [...weakeningWarnings(parseConfig(parse(current)), parseConfig(content)),
-    ...integrationEmptyWarnings(content), ...loopWarnings,
-    ...paceWeakeningWarnings(parse(current) as Record<string, unknown>, content)];
+  const weakening = [...weakeningWarnings(parseConfig(parse(current)), parseConfig(content)),
+    ...loopWarnings, ...paceWeakeningWarnings(parse(current) as Record<string, unknown>, content)];
+  const notes = integrationEmptyWarnings(content);
+  return { weakening, notes };
 }
 
 function localizedWarning(warning: string): string {
@@ -147,8 +149,9 @@ function localizedWarning(warning: string): string {
     [/^(.+) gate is no longer required$/, 'config.warning.gate', 'gate'],
     [/^(.+) gate auto_waive includes lite$/, 'config.warning.autoWaive', 'gate'],
     [/^(.+) min_approvals is lower$/, 'config.warning.approvals', 'gate'],
-    [/^verify command renamed: (\S+) to (\S+); results recorded under \1 no longer count$/,
+    [/^verify command renamed: (.+?) to (.+?); results recorded under \1 no longer count$/,
       'config.warning.commandRenamed', 'from'],
+    [/^verify command run changed: (.+)$/, 'config.warning.commandRunChanged', 'name'],
     [/^verify command removed: (.+)$/, 'config.warning.command', 'name'],
     [/^(protectedPaths|testPaths) removed: (.+)$/, 'config.warning.path', 'path'],
     [/^(.+) role is empty$/, 'config.warning.role', 'role'],
@@ -168,10 +171,6 @@ function localizedWarning(warning: string): string {
     }
   }
   return warning;
-}
-
-function isWeakening(warning: string): boolean {
-  return !warning.includes('approvals are unsigned') && !warning.includes(' is empty;');
 }
 
 export function proposeConfig(opts: Options): void {
@@ -232,10 +231,12 @@ export function showConfig(id: string | undefined, opts: Options): void {
     const current = closed && proposal.reviewedDiff ? undefined
       : fs.readFileSync(targetFile(ctx.root, proposal.target), 'utf8');
     const diff = current === undefined ? proposal.reviewedDiff! : unifiedDiff(current, proposal.content);
-    const alerts = validation.validation === 'valid' ? warnings(ctx.root, proposal) : [];
+    const alerts = validation.validation === 'valid' ? warnings(ctx.root, proposal)
+      : { weakening: [], notes: [] };
+    const allWarnings = [...alerts.weakening, ...alerts.notes];
     const result = { id, status: status(ctx.root, proposal), reason: proposal.reason,
-      by: proposal.by, diff, ...validation, warnings: alerts,
-      weakens: alerts.some(isWeakening),
+      by: proposal.by, diff, ...validation, warnings: allWarnings,
+      weakens: alerts.weakening.length > 0,
       ...(closed && !proposal.reviewedDiff ? { diffNote: t('config.legacyDiff') } : {}) };
     if (opts.json) printJson(result);
     else {
@@ -246,7 +247,7 @@ export function showConfig(id: string | undefined, opts: Options): void {
       const validationText = t(`config.status.${validation.validation}`);
       const reason = validation.validationReason ? `: ${safeText(validation.validationReason)}` : '';
       line(t('config.validation', { validation: `${validationText}${reason}` }));
-      for (const warning of alerts) line(t('config.warning', { warning: safeText(localizedWarning(warning)) }));
+      for (const warning of allWarnings) line(t('config.warning', { warning: safeText(localizedWarning(warning)) }));
     }
   } catch (error) { reportFailure(error, opts.json); }
 }
@@ -269,7 +270,7 @@ export function applyConfig(id: string, opts: Options): void {
     }
     validateContent(proposal.content, proposal.target);
     const alerts = warnings(ctx.root, proposal);
-    if (alerts.some(isWeakening) && !opts.yes) {
+    if (alerts.weakening.length > 0 && !opts.yes) {
       throw new SdlcError('weakening_requires_yes',
         { key: 'config.error.weakening', params: { id } },
         { key: 'config.fix.weakening' });

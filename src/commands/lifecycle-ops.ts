@@ -8,6 +8,7 @@ import { agentEnvironment } from '../core/agent-env.js';
 import { appendHistory, copyKeptApprovals, readChangeState, writeChangeState,
   type ChangeState, type HistoryEvent } from '../core/change-state.js';
 import { listActiveChanges, listChangeFolders, resolveChange, type ChangeRef } from '../core/changes.js';
+import { archiveHistoryDetail, computeArchiveDrift, withArchiveDrift } from '../core/archive-drift.js';
 import { checkDeltaTargets, findOverlaps, readChangeDeltas } from '../core/deltas.js';
 import { SdlcError } from '../core/errors.js';
 import { formatIdentity, gitIdentity, type CommitInfo } from '../core/git.js';
@@ -147,7 +148,11 @@ export async function archiveCommand(id: string | undefined, opts: ArchiveOption
     copyKeptApprovals(before, state);
     const by = formatIdentity(gitIdentity(ctx.root)) ?? agentEnvironment();
     const event = open.length > 0 ? 'change.archived.forced' : 'change.archived';
-    const detail = open.length > 0 ? `open gates: ${open.map((g) => g.id).join(', ')}; ${opts.note ?? ''}` : undefined;
+    const drift = computeArchiveDrift(ctx.paths, state, opts.skipSpecs);
+    const detail = archiveHistoryDetail(
+      open.length > 0 ? `open gates: ${open.map((g) => g.id).join(', ')}; ${opts.note ?? ''}` : undefined,
+      drift.recorded,
+    );
     // Every artifact that goes into the archive records the sdlc version and license that archived it.
     const originals = new Map(changeMarkdown(ref.dir).map((f) => [f, readText(path.join(ref.dir, f)) ?? '']));
     const stamping = tryStampArtifacts(ref.dir, [...originals.keys()], ctx.stamp);
@@ -169,7 +174,7 @@ export async function archiveCommand(id: string | undefined, opts: ArchiveOption
       { key: 'error.openspec_archive_failed_x', params: { p1: openspecFailure(result.data, result.raw) } }
     );
     }
-    const archive = result.data.archive;
+    const archive = withArchiveDrift(result.data.archive, drift.printed);
     appendLog(ctx.root, ctx.config, {
       event,
       change: ref.id,

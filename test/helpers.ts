@@ -72,6 +72,8 @@ export function initGitRepo(dir: string): void {
   git(dir, ['config', 'user.name', 'Pat Owner']);
   git(dir, ['config', 'user.email', 'pat@example.com']);
   git(dir, ['config', 'commit.gpgsign', 'false']);
+  git(dir, ['config', 'maintenance.auto', 'false']);
+  git(dir, ['config', 'gc.auto', '0']);
 }
 
 export function write(file: string, content: string): void {

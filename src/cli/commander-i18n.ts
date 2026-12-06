@@ -32,16 +32,22 @@ function translateDescription(text: string): string {
   return key ? t(key) : text;
 }
 
-/** Translate every option and argument description in the command tree when the locale is not English. */
-export function localizeDescriptions(command: Command): void {
+/** Translate command, option and argument descriptions in the command tree for text help. */
+export function localizeDescriptions(command: Command, key = 'cmd.program'): void {
   if (currentLocale() === 'en') return;
+  if (command.description() === t(key, undefined, 'en')) {
+    command.description(t(key));
+  }
   for (const option of command.options) {
     option.description = translateDescription(option.description);
   }
   for (const argument of command.registeredArguments) {
     argument.description = translateDescription(argument.description);
   }
-  for (const child of command.commands) localizeDescriptions(child);
+  for (const child of command.commands) {
+    const childKey = key === 'cmd.program' ? `cmd.${child.name()}` : `${key}.${child.name()}`;
+    localizeDescriptions(child, childKey);
+  }
 }
 
 /** Commander's option text with its "(default: ...)" note in the current locale. */

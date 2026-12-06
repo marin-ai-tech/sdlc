@@ -53,6 +53,7 @@ interface Delivery {
 interface CallWork {
   queued: QueuedFile;
   call: QueuedCall;
+  index: number;
   delivered: boolean;
 }
 
@@ -91,8 +92,8 @@ function callsOf(item: QueuedFile): QueuedCall[] {
 /** The calls one server owes: each queued call that names it and has not gone through yet. */
 function callsFor(server: string, queued: QueuedFile[]): CallWork[] {
   return queued.flatMap((item) => callsOf(item)
-    .filter((call) => call.server === server)
-    .map((call) => ({ queued: item, call, delivered: false })));
+    .map((call, index) => ({ queued: item, call, index, delivered: false }))
+    .filter((work) => work.call.server === server));
 }
 
 /** Drops queued calls whose server sdlc.yaml no longer has, so they do not wait forever. */
@@ -252,7 +253,8 @@ function recordSuccessful(root: string, command: string, all: Delivery[], callWo
         receiver: receiverKey(delivery.receiver),
         by: command,
         at,
-      });
+        change: delivery.queued.item.event.change,
+      }, delivery.queued.item.event.id);
     }
     for (const work of callWork) {
       if (!work.delivered) continue;
@@ -261,7 +263,8 @@ function recordSuccessful(root: string, command: string, all: Delivery[], callWo
         receiver: `${work.call.server}/${work.call.tool}`,
         by: command,
         at,
-      });
+        change: work.queued.item.event.change,
+      }, `${work.queued.item.event.id}\n${work.index}`);
     }
   } catch {
     // The delivery already finished; a record must not change the exit code.

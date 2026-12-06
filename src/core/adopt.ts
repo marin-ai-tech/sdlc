@@ -2,10 +2,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import picomatch from 'picomatch';
 import type { ProjectContext } from '../cli/context.js';
+import { readAsset } from '../integrations/assets.js';
 import { saveConfig, usedApprovalGates, type SdlcConfig, type VerifyCommand } from './config.js';
 import { isFile, isWithin, listFilesRecursive, readText } from './fs-utils.js';
 import { formatIdentity, git, gitIdentity } from './git.js';
+import { detectLayout, LAYOUT_ROLES, renderLayoutTemplate, type LayoutRoleId } from './layout.js';
 import { appendLog } from './log.js';
+import { projectNameFromManifest } from './project-name.js';
 import { DEFAULT_SEPARATION, personOwnsHandle, readRolesFile, ROLES_PATH } from './roles.js';
 import { detectVerifyCommands } from './verify.js';
 import { writeYaml } from './yaml-io.js';
@@ -280,6 +283,25 @@ function verifyCommands(ctx: ProjectContext): VerifyCommand[] {
     .map(({ name, run }) => ({ name, run, required: true }));
 }
 
+/** The exact template section, offered only when the project's guide does not already have it. */
+function deliveryRules(ctx: ProjectContext): string | undefined {
+  const report = detectLayout(ctx.root, ctx.config.layout, ctx.config.tools);
+  const guide = report.roles.find((role) => role.role === 'agents-guide')?.path ?? 'AGENTS.md';
+  if (safeFile(ctx.root, guide) && /^## How we deliver\s*$/m.test(readText(path.join(ctx.root, guide)) ?? '')) {
+    return undefined;
+  }
+  const template = readAsset('project', 'ai-ready/AGENTS.md');
+  const start = template.indexOf('## How we deliver');
+  const end = template.slice(start).search(/\r?\n## /);
+  const section = template.slice(start, end < 0 ? undefined : start + end).trimEnd();
+  const paths = Object.fromEntries(LAYOUT_ROLES.map((role) => [role.id,
+    report.roles.find((found) => found.role === role.id)?.path ?? role.path])) as Record<LayoutRoleId, string>;
+  return renderLayoutTemplate(section, guide, {
+    projectName: projectNameFromManifest(ctx.root), paths, verifyCommands: ctx.config.verify.commands,
+    cli: ctx.config.cli, tools: ctx.config.tools,
+  });
+}
+
 export function analyzeAdoption(ctx: ProjectContext) {
   const peopleMap = gitPeople(ctx.root);
   const owners = addOwners(ctx.root, peopleMap);
@@ -295,6 +317,7 @@ export function analyzeAdoption(ctx: ProjectContext) {
     },
     roles: proposeRoles(ctx, people, owners, runner),
   };
+  const rules = deliveryRules(ctx);
   return {
     stack: stack(ctx.root),
     ci,
@@ -304,6 +327,7 @@ export function analyzeAdoption(ctx: ProjectContext) {
     owners_scoped: owners.scoped,
     proposal,
     apply: 'sdlc adopt --apply',
+    ...(rules ? { delivery_rules: rules } : {}),
     harness: ctx.stamp,
   };
 }

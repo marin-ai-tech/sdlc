@@ -569,6 +569,8 @@ Without plan.md, or when that list names no path, the takeover
 holds the whole project. The takeover, `rework --reset` and the warning about planned files the change did not touch
 read this list in the same way. In `sdlc review context`, both the unplanned and the untouched lists read
 "Files that change". The change's own `openspec/` files are not reported untouched.
+A path with a space, such as `src/my file.ts`, is not read under "Files that change".
+An entry like `src/a.ts: text` is not read there either. The plan gate and drift share these limits.
 
 When a change is committed directly on the default base branch, `sdlc review context` compares HEAD with the
 parent of the oldest commit of the change's `.openspec.yaml`, following renames. An explicit `--base` or configured

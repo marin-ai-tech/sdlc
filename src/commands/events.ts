@@ -50,6 +50,7 @@ function printSent(sent: SentRecord[]): void {
   for (const item of sent.slice(0, 5)) {
     line(t('events.sentLine', {
       event: item.event,
+      change: item.change ? t('events.sentChange', { change: item.change }) : '',
       receiver: item.receiver,
       command: item.by,
       time: item.at,

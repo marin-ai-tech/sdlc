@@ -13,7 +13,7 @@ export interface PlanDrift {
   base?: string;
   changedFiles: string[];
   plannedPaths: string[];
-  /** Changed, but plan.md never mentions them. */
+  /** Changed, but not listed under "Files that change" in plan.md. */
   unplanned: string[];
   /** Planned files the diff does not touch. */
   untouched: string[];
@@ -34,9 +34,11 @@ export function computePlanDrift(root: string, changeDir: string, base: string |
   const ignored = new Set(ignore);
   const changed = changedFiles(root, base).filter((f) => !ignored.has(f));
   const unplanned = planned.length > 0 ? changed.filter((f) => !planned.some((p) => matchesPlanFile(p, f))) : [];
-  // Plain paths only (no globs, braces or folders), as before; the change's own openspec/ files are never changed files.
+  // Plain paths only (no globs, braces or folders), as before.
+  // The change's own openspec/ files are never changed files.
   const untouched = filesThatChange(plan).filter(
-    (p) => !p.endsWith('/') && p.includes('/') && !p.startsWith('openspec/') && !changed.includes(p)
+    (p) => !p.endsWith('/') && p.includes('/') && !p.startsWith('openspec/') &&
+      !changed.some((f) => matchesPlanFile(p, f))
   );
   return { ...(base ? { base } : {}), changedFiles: changed, plannedPaths: planned, unplanned, untouched };
 }

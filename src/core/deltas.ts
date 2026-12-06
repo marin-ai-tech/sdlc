@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import { digestFiles } from './digest.js';
-import { isDirectory, isFile, listFilesRecursive, readText } from './fs-utils.js';
+import { isDirectory, isFile, isWithin, listFilesRecursive, readText } from './fs-utils.js';
 import type { ProjectPaths } from './project.js';
 
 /**
@@ -178,10 +178,25 @@ export function baseDigests(paths: ProjectPaths, deltas: DeltaFile[]): Record<st
   return out;
 }
 
+/** True when `name` is a safe capability path: no traversal, drive, controls or bidi marks. */
+export function isCapabilityName(name: string): boolean {
+  if (name.startsWith('/') || name.includes('\\') || name.includes(':')) return false;
+  if (/[\u0000-\u001f\u007f\u0080-\u009f]/.test(name)) return false;
+  if (/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(name)) return false;
+  const segments = name.split('/');
+  return segments.every((segment) => segment !== '' && segment !== '.' && segment !== '..');
+}
+
+function isRecordedSpecFile(paths: ProjectPaths, capability: string): boolean {
+  if (!isCapabilityName(capability)) return false;
+  return isWithin(paths.specsDir, mainSpecFile(paths, capability));
+}
+
 export function changedBases(paths: ProjectPaths, recorded: Record<string, string> | undefined): string[] {
   if (!recorded) return [];
   return Object.entries(recorded)
     .filter(([capability, digest]) => {
+      if (!isRecordedSpecFile(paths, capability)) return false;
       const file = mainSpecFile(paths, capability);
       return !isFile(file) || digestFiles(path.dirname(file), ['spec.md']) !== digest;
     })

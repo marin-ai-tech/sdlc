@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { outboxDir } from './outbox.js';
@@ -16,9 +16,12 @@ export interface SentRecord {
   receiver: string;
   by: string;
   at: string;
+  change?: string;
 }
 
 const KEEP = 20;
+const MAX_BYTES = 4 * 1024;
+const CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 /** `<outbox dir>/sent`, or undefined outside a git repository. */
 function sentDir(root: string): string | undefined {
@@ -30,37 +33,31 @@ function shortHash(source: string): string {
   return createHash('sha256').update(source).digest('hex').slice(0, 12);
 }
 
-/** A unique name from the record fields; colons are dropped so the file is safe on Windows. */
-function sentFileName(item: SentRecord): string {
+/** The event identity and a fresh token distinguish deliveries even when their visible fields match. */
+function sentFileName(item: SentRecord, identity: string): string {
   const safeAt = item.at.replace(/[:.]/g, '-');
-  const stamp = shortHash([item.at, item.event, item.receiver, item.by].join('\n'));
+  const stamp = shortHash([item.at, item.event, item.receiver, item.by, item.change ?? '',
+    identity, randomUUID()].join('\n'));
   return `${safeAt}-${stamp}.json`;
 }
 
-function atOf(file: string): string {
-  try {
-    const raw = JSON.parse(fs.readFileSync(file, 'utf-8')) as { at?: unknown };
-    return typeof raw.at === 'string' ? raw.at : '';
-  } catch {
-    return '';
-  }
-}
-
-/** Drops older records so the folder holds at most twenty files. */
-function keepNewest(dir: string): void {
-  const names = fs.readdirSync(dir);
-  const files = [];
-  for (const name of names) {
+/** Drops invalid entries first, then older records by write time. The new delivery always survives. */
+function keepNewest(dir: string, written: string): void {
+  const files: Array<{ file: string; name: string; mtime: number; valid: boolean }> = [];
+  for (const name of fs.readdirSync(dir).filter((entry) => entry.endsWith('.json'))) {
     const file = path.join(dir, name);
     try {
-      if (!fs.statSync(file).isFile()) continue;
-      files.push({ file, at: atOf(file), name });
+      const stat = fs.lstatSync(file);
+      if (!stat.isFile()) continue;
+      files.push({ file, name, mtime: stat.mtimeMs, valid: readOne(file).length > 0 });
     } catch {
       // An unreadable name is skipped; the next write will try again.
     }
   }
   if (files.length <= KEEP) return;
-  files.sort((a, b) => b.at.localeCompare(a.at) || b.name.localeCompare(a.name));
+  files.sort((a, b) => Number(b.file === written) - Number(a.file === written)
+    || Number(b.valid) - Number(a.valid)
+    || b.mtime - a.mtime || b.name.localeCompare(a.name));
   for (const extra of files.slice(KEEP)) {
     fs.rmSync(extra.file, { force: true });
   }
@@ -70,15 +67,16 @@ function keepNewest(dir: string): void {
  * Writes one JSON file for a delivered event and receiver (or a delivered queued call). Never throws: a
  * delivery that already went through must not fail the command when the record cannot be written.
  */
-export function recordSent(root: string, item: SentRecord): void {
+export function recordSent(root: string, item: SentRecord, identity = ''): void {
   try {
     const dir = sentDir(root);
     if (!dir) return;
     fs.mkdirSync(dir, { recursive: true });
-    const body = { event: item.event, receiver: item.receiver, by: item.by, at: item.at };
-    const file = path.join(dir, sentFileName(item));
-    fs.writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`, 'utf-8');
-    keepNewest(dir);
+    const body: SentRecord = { event: item.event, receiver: item.receiver, by: item.by, at: item.at };
+    if (item.change !== undefined) body.change = item.change;
+    const file = path.join(dir, sentFileName(item, identity));
+    fs.writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`, { encoding: 'utf-8', flag: 'wx' });
+    keepNewest(dir, file);
   } catch {
     // The delivery already finished; losing the record must not change the exit code.
   }
@@ -86,11 +84,17 @@ export function recordSent(root: string, item: SentRecord): void {
 
 function readOne(file: string): SentRecord[] {
   try {
-    if (!fs.statSync(file).isFile()) return [];
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.size > MAX_BYTES) return [];
     const raw = JSON.parse(fs.readFileSync(file, 'utf-8')) as Partial<SentRecord>;
     if (typeof raw.event !== 'string' || typeof raw.receiver !== 'string') return [];
     if (typeof raw.by !== 'string' || typeof raw.at !== 'string') return [];
-    return [{ event: raw.event, receiver: raw.receiver, by: raw.by, at: raw.at }];
+    const timestamp = Date.parse(raw.at);
+    if (!Number.isFinite(timestamp) || timestamp > Date.now() + CLOCK_SKEW_MS) return [];
+    if (raw.change !== undefined && typeof raw.change !== 'string') return [];
+    const item: SentRecord = { event: raw.event, receiver: raw.receiver, by: raw.by, at: raw.at };
+    if (raw.change !== undefined) item.change = raw.change;
+    return [item];
   } catch {
     return [];
   }
@@ -106,6 +110,17 @@ export function readSent(root: string): SentRecord[] {
   } catch {
     return [];
   }
-  const records = names.flatMap((name) => readOne(path.join(dir, name)));
-  return records.sort((a, b) => b.at.localeCompare(a.at) || b.receiver.localeCompare(a.receiver));
+  const records: Array<{ item: SentRecord; name: string; mtime: number }> = [];
+  for (const name of names.filter((entry) => entry.endsWith('.json'))) {
+    const file = path.join(dir, name);
+    const [item] = readOne(file);
+    if (!item) continue;
+    try {
+      records.push({ item, name, mtime: fs.lstatSync(file).mtimeMs });
+    } catch {
+      // A record removed while reading the directory is skipped.
+    }
+  }
+  records.sort((a, b) => b.mtime - a.mtime || b.name.localeCompare(a.name));
+  return records.slice(0, KEEP).map(({ item }) => item);
 }

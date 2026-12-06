@@ -7,7 +7,8 @@ import { git, humanEnv, initGitRepo, read, runCli, tempDir, write } from './help
  * B340 (OpenCode stand, d19, 2026-11-24): a config proposal that renamed a verify command and kept its run (`test` to
  * `unit`, both `node --test`) warned only "verify command removed: test". A rename is now shown as a rename: it still
  * weakens the process (results recorded under the old name no longer count), so `config apply` still needs `--yes`.
- * A removal, a changed run and an old command left without a pair keep the removal warning.
+ * A removal and an old command left without a pair keep the removal warning; since B368 a kept name with a changed
+ * run warns "verify command run changed".
  */
 
 type Command = { name: string; run: string };

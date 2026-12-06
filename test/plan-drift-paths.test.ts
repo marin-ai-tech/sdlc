@@ -22,9 +22,13 @@ describe('Exact plan-drift path evidence', () => {
     const names = ['src/old.ts', 'src/tést name.ts', 'src/ spaced.ts'].sort();
     expect(changedFiles(root, base)).toEqual(names);
     const dir = path.join(root, 'openspec/changes/demo');
-    write(path.join(dir, 'plan.md'), '# Plan\n\n- `src/old.ts`\n- `src/tést name.ts`\n- `src/ spaced.ts`\n');
+    const files = ['- `src/old.ts`', '- `src/tést name.ts`', '- `src/ spaced.ts`'];
+    write(path.join(dir, 'plan.md'), ['# Plan', '', '## Files that change', '', ...files, ''].join('\n'));
     const drift = computePlanDrift(root, dir, base);
-    expect(drift.unplanned).toEqual([]);
+    // B370: since B342 drift reads only "Files that change", as the plan gate does, and a path with a space is not
+    // read there (known limit in the guide), so both spaced names are unplanned.
+    expect(drift.plannedPaths).toEqual(['src/old.ts']);
+    expect(drift.unplanned).toEqual(['src/ spaced.ts', 'src/tést name.ts']);
     expect(drift.untouched).toEqual([]);
   });
 

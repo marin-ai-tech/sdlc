@@ -2,6 +2,47 @@
 
 All notable changes to sdlc. Versions follow [Semantic Versioning](https://semver.org/); while the major version is 0, a minor version may change behavior.
 
+## 0.38.0 — 2026-12-05
+
+### Security
+- `sdlc config show` and `sdlc config apply` decide whether a settings proposal weakens the process from the check
+  that reported each warning, never from its words. Since 0.36.0 a verify command renamed to a name such as
+  `x is empty; y`, or an unstable test file with such words in its path, was taken as a harmless note, so
+  `config apply` needed no `--yes`. Only the empty-value notes and the unsigned-history note are notes now.
+- `sdlc archive` and `sdlc status` read a recorded spec base only for a safe capability name inside `openspec/specs`.
+  A key with `..`, an absolute path, a backslash, a colon, or control or bidi characters is skipped: it is never read
+  as a path and never printed.
+
+### Changed
+- `sdlc archive` checks base drift before it merges the change's specs. When another archive changed a living spec
+  after this change's spec gate, the archive prints the warning (also in `--json`) and keeps it, in English, in the
+  archived record. Drift never stops an archive; `--skip-specs` skips the check.
+- A verify command that keeps its name but changes its run is reported as "verify command run changed: <name>".
+- The "How we deliver" section of the generated `AGENTS.md` names a person for each decision (a person sets the lite
+  track and merges after the review gate), uses the project's command prefix, gives the full budget command with
+  `--reason`, reads `pace` from `next --change <id> --json` or `status --json`, and says a default budget is advice.
+  `sdlc adopt --json` returns the rendered section as `delivery_rules` when the project's agents guide lacks it.
+
+### Fixed
+- With a second interface language installed, `sdlc <command> --help` shows command and option descriptions in that
+  language again; `sdlc help --json` stays English, and English help is unchanged.
+- `sdlc events flush` and `sdlc events list` keep one record for every delivery, also when one command delivers the
+  same event for two changes, and name the change. Records dated in the future or larger than 4 KB are ignored, and
+  the newest twenty are kept by write order.
+- Plan drift matches a planned path the same way for the unplanned and the untouched lists (letter case included),
+  and the review context says "not listed under Files that change".
+- Test fixture repositories turn off Git's background maintenance, which could change a fixture's bytes between a
+  snapshot and its check.
+
+### Known limits
+- Making a verify check optional or turning off `verify.require_behaviour` is not yet shown as a weakening, so
+  `config apply` takes it without `--yes`. This is older than 0.38.0; a person still reviews and applies every
+  proposal.
+- A spec folder whose name holds a colon or a zero-width joiner gets no base-drift warning.
+- On Windows the writer-lock contention test fails about one run in ten on a loaded machine with `writer_locked`
+  after its 10 s wait; the lock refuses, it never lets two writers in. The plugin contention test can still see a
+  hook judged late while the server waits for the writer lock. Both exist since 0.37.0 or earlier.
+
 ## 0.37.0 — 2026-12-04
 
 ### Added

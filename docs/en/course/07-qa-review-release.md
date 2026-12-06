@@ -403,13 +403,14 @@ follow a change from intent to evidence in one command.
    Review context for add-due-dates (base main)
      changed files: 3
      plan drift: 1 unplanned, 0 planned but untouched
-       + package.json (not in plan.md)
+       + package.json (not listed under Files that change)
      policy: REVIEW.md
      diff: git diff 4f1c2a9e8b7d6c5a4f3e2d1c0b9a8f7e6d5c4b3a...HEAD && git diff HEAD
    ```
 
-   **Plan drift** lists files changed but not named in `plan.md`, and planned files nobody touched. Here the test
-   script in `package.json` changed during the build. The base is `review.base`, else `origin/HEAD`; `--base <ref>`
+   **Plan drift** lists files changed but not listed under "Files that change". It also lists planned files nobody
+   touched. Here the test script in `package.json` changed during the build.
+   The base is `review.base`, else `origin/HEAD`; `--base <ref>`
    overrides it.
 
 2. The policy is `REVIEW.md` (a person owns it; the agent may not edit it). It names the **passes** and **lenses**:

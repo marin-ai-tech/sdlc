@@ -193,7 +193,9 @@ function changeWarnings(ctx: ProjectContext, view: LifecycleView, overlaps: Over
   }
   for (const o of overlaps.filter((x) => x.changes.some((ch) => ch.change === view.change))) {
     const others = o.changes.filter((ch) => ch.change !== view.change).map((ch) => `${ch.change} (${ch.op})`);
-    warnings.push(`requirement "${o.requirement}" in ${o.capability} is also changed by ${others.join(', ')}; whichever archives second must reconcile.`);
+    warnings.push(t('warn.requirementAlsoChanged', {
+      requirement: o.requirement, capability: o.capability, others: others.join(', '),
+    }));
   }
   return warnings;
 }

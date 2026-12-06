@@ -13,7 +13,8 @@ import { REPO_ROOT, git, humanEnv, initGitRepo, runCli, tempDir, write } from '.
 const asset = (rel: string) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 
 function rule(text: string): void {
-  expect(text).toContain('sdlc verify --failed');
+  // B367: the AGENTS.md template writes the project's cli prefix ({{cli}}); rendered files read `sdlc`.
+  expect(text).toMatch(/(sdlc|\{\{cli\}\}) verify --failed/);
   expect(text).toContain('verify.unstable');
   expect(text).toMatch(/config propose/);
   expect(text).toMatch(/never skip/i);

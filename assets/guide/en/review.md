@@ -10,7 +10,7 @@ can focus on intent and risk.
 ## What the agent does
 
 1. `sdlc review context --change <id> --json`: base ref, changed files, the policy (`REVIEW.md`) and **plan drift**
-   (files changed but not in the plan, or planned but untouched).
+   (files changed but not listed under "Files that change", or planned but untouched).
 2. Passes: bugs, security, compliance with the spec, the plan and `REVIEW.md`; lenses: adversarial, edge cases,
    verification gaps. Each must be recorded under Coverage in `review.md`.
 3. Findings: `### F1 [important][security] Replayed token is accepted`, with Where, Detail, Fix and Status.

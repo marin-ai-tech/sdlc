@@ -51,7 +51,8 @@ function deliveryRules(text: string): void {
   expect(text).toMatch(/returns after two fixes|comes back after two fixes|returns after it was fixed twice/i);
   expect(text).toMatch(/cadence/i);
   expect(text).toMatch(/one (repeatable )?command/i);
-  expect(text).toContain('sdlc next --json');
+  // B367 (D97, D99): the template writes the project's cli prefix and reads pace for one change.
+  expect(text).toMatch(/(sdlc|\{\{cli\}\}) next --change <id> --json/);
   expect(text).toContain('pace');
 }
 
@@ -65,7 +66,7 @@ describe('the AGENTS.md template carries the delivery rules', () => {
   it('T2 the unstable-test rule is part of the section', () => {
     const body = section(asset(TEMPLATE), 'How we deliver');
     expect(body).toContain('verify.unstable');
-    expect(body).toContain('sdlc verify --failed');
+    expect(body).toMatch(/(sdlc|\{\{cli\}\}) verify --failed/);
   });
 
   it('T3 negative: the section writes no number of rounds, items or days; it points at next --json', () => {
