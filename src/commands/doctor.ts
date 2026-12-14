@@ -1,5 +1,6 @@
 import { c, line, printJson, reportFailure } from '../cli/output.js';
 import { doctorChecks, type DoctorCheck } from '../core/doctor.js';
+import { doctorExecutorChecks } from '../core/doctor-executors.js';
 import { currentLocale, t, type Locale } from '../core/i18n.js';
 import { REQUIRED_NOTICE } from '../core/license.js';
 import { findProjectRoot } from '../core/project.js';
@@ -79,6 +80,8 @@ export async function doctorCommand(opts: { json?: boolean; fix?: boolean }): Pr
     // JSON payloads stay English in every locale; text uses the active locale.
     const loc: Locale = opts.json ? 'en' : currentLocale();
     const { checks, fixes } = runChecks(opts.fix, loc);
+    const projectRoot = findProjectRoot();
+    if (projectRoot) checks.push(...await doctorExecutorChecks(projectRoot, process.env, loc));
     checks.push(...await runtimeChecks(findProjectRoot()));
     const errors = checks.filter((ch) => ch.status === 'error').length;
     const fixJson = fixes ? { fixed: fixes.fixed, manual: fixes.manual } : {};

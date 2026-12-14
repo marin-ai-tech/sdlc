@@ -114,6 +114,8 @@ function agentOf(
   if (!match) return { code: 'missing_agent', sha: commit.sha };
   const executor = registry.get(match[1]);
   if (!executor) return { code: 'unknown_executor', sha: commit.sha, executor: match[1] };
+  // Only sdlc's own A2A landing writes the `a2a:` form, and only for an executor of that type.
+  if (commit.agent!.startsWith('a2a:') !== (executor.type === 'a2a')) return { code: 'missing_agent', sha: commit.sha };
   if (executorRefusal(executor, state.risk, state.kind)) {
     return { code: 'executor_not_allowed', sha: commit.sha, executor: match[1] };
   }

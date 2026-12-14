@@ -6,7 +6,7 @@ The team shares one process across the tools.
 
 ## On this page
 
-The chapter has seven sections. Choose the one that matches your next task.
+The chapter has eight sections. Choose the one that matches your next task.
 
 - [10.1 Six tools, one process](#s10-1)
 - [10.2 What the hooks hold in each tool](#s10-2)
@@ -15,6 +15,7 @@ The chapter has seven sections. Choose the one that matches your next task.
 - [10.5 One MCP registry for every tool](#s10-5)
 - [10.6 A mixed team at Northwind](#s10-6)
 - [10.7 Handing a task to any executor](#s10-7)
+- [10.8 An A2A agent as an executor](#s10-8)
 
 The task flow has a human review after an executor returns work:
 
@@ -719,10 +720,134 @@ file or log; a broken board file produces a dashboard warning.
   `claim_expired` to a heartbeat, but the task is already free.
 - `board submit` closes the claim — it does not merge and it does not approve.
 
+<a id="s10-8"></a>
+
+## 10.8 An A2A agent as an executor
+
+*Ethan (tech lead), an A2A agent, Paul (code owner)  ·  billing-api  · needs: [Section 10.7](#s10-7), a change whose
+plan is approved*
+
+Ethan hands one task to an agent that speaks the A2A protocol. Unlike the executors of Section 10.7, sdlc reaches
+this agent itself. It sends the task, follows it, and lands the result as one commit on the task branch. Verification
+and Paul's review still decide the change, and the agent never approves anything.
+
+#### Registering the agent
+
+A person adds the agent to `openspec/executors.yaml`. Agents cannot edit the file:
+
+```yaml
+executors:
+  reckon:
+    type: a2a
+    card: https://agent.example.com/.well-known/agent-card.json
+    token_env: RECKON_A2A_TOKEN   # the name of the variable that holds the token
+    workspace: ../billing-ws      # another git worktree of this repository
+    max_risk: medium
+    skill: rescue                 # optional: the skill the agent works with
+    review_skill: review          # optional: the skill for a review pass
+    dialect: plain                # plain | reckon
+    scratch: [.reckon]            # workspace folders that never reach a commit
+```
+
+The token itself lives only in the variable. sdlc puts it in the request header and nowhere else. The card is
+fetched under these rules:
+
+- plain `http:` only to a private address, `https:` anywhere;
+- no redirects and no user name or password in the address;
+- the agent's interface on the same origin as the card;
+- a card of at most 64 KiB and an answer of at most 4 MiB.
+
+Instead of `card:`, an executor may name `registry: reckon`, an A2A agent of the team registry. An executor has
+exactly one of the two, or the file is refused with `executors_invalid`.
+
+#### Accepting the card
+
+The card is the agent's promise of what it does, so a person accepts its exact bytes:
+
+```bash
+sdlc task executors check reckon --json            # version, skills and the digest of the card
+sdlc task executors accept reckon --expect-digest sha256:<64 hex>
+```
+
+`accept` writes `card_sha256` and logs who accepted it. Only a person may run it. Every later call fetches the card
+again. Before acceptance it fails with `a2a_card_not_accepted`, and after any change with `a2a_card_changed`, until a
+person accepts the new digest.
+
+With `registry:` the team registry is asked first, on every call. A policy that does not allow the agent refuses it
+with `a2a_registry_refused` and the registry's reasons. An agent that serves another card than the one the registry
+reviewed is refused with `a2a_registry_mismatch`. The person's accepted digest is still checked last, so a new card
+version that the registry already reviewed waits for a person too. `sdlc team sync` lists the registry's A2A agents
+with their policy verdict.
+
+### Procedure
+
+1. Send the task. Ethan sets the token variable and runs:
+
+   ```bash
+   sdlc board send --change <id> --task 1.2 --executor reckon --json
+   ```
+
+   sdlc claims the task for the executor under a lease and puts the workspace on the branch `sdlc/<id>/1.2`. Then it
+   sends the brief: the task, every requirement and scenario, the plan's files and proof, and the forbidden paths.
+   Every refusal comes before the claim, so a refused send claims nothing and sends nothing:
+
+   - the card or the token variable is missing or changed;
+   - the workspace has changes outside `scratch` (`a2a_workspace_dirty`);
+   - the executor already works on another task (`a2a_workspace_busy`).
+
+2. Follow the task. `sdlc board sync` asks the agent for the state of every bound task, or repeats every 10 seconds
+   with `--wait <seconds>`. While the agent works, the lease is extended.
+
+3. Answer a question. When the agent needs input, the claim and its lease stay. The question shows once in
+   `sdlc inbox list`, and a person answers it on the same task:
+
+   ```bash
+   sdlc task answer --change <id> --task 1.2 --text "Amounts are integer cents"
+   ```
+
+   The answer goes to the agent as plain text of at most 4096 bytes. An agent that runs the command gets
+   `agent_cannot_answer`, and a task that waits for nothing gives `a2a_not_waiting`.
+
+4. Land the result. When the agent reports the task done, the next sync saves its report and verdict under the
+   change folder as data. It turns the workspace into one commit with the `SDLC-Change`, `SDLC-Task` and
+   `SDLC-Agent` trailers and submits the claim, which runs `sdlc task check-result`. The changed paths come from git,
+   never from the agent's words. A forbidden path, a symbolic link, a submodule or an empty result is refused with
+   `a2a_result_refused` before anything is written.
+
+5. Retry a failed attempt. A task that fails or is refused releases the claim, and the next brief carries the reasons.
+   `sdlc board send --continue` keeps the files of the failed attempt in the workspace.
+
+6. Ask for a review pass. Before Paul reviews, Ethan may ask the agent for one more pass:
+
+   ```bash
+   sdlc review a2a --change <id> --executor reckon --json
+   ```
+
+   The agent gets the diff with the spec, plan and design. Its findings become their own pass section of
+   `review.md`, always with `Status: open`. Any other text is quoted under `Raw report (not parsed)`, so it cannot set
+   a status or reach the review gate.
+
+### You are done when
+
+- `sdlc task executors check reckon` shows `accepted: true`.
+- The task branch holds one commit from the agent, and the claim is submitted with a clean result check.
+- Verification passes and Paul approves the review in his own terminal.
+
+### Pitfalls
+
+- A card that changed stops every send and sync until a person accepts it again. This is the point: the card is
+  what the agent promises to do.
+- The workspace is another worktree of the same repository. sdlc never resets or cleans it, so leftover files block
+  the next send until a person moves them.
+- An agent that stops answering changes nothing: its lease ends like any claim, and sdlc cancels its task once.
+- A release of the claim cancels the agent's task first. A refused cancel is logged, and the release still goes on.
+- With `registry:`, an unreachable registry stops that executor (`a2a_registry_unavailable`). Executors with `card:`
+  do not depend on it.
+
 ## Terms
 
 The [glossary](../glossary.md) explains an [executor](../glossary.md), a [board](../glossary.md)
-and a [gate](../glossary.md).
+and a [gate](../glossary.md). `sdlc guide executors` gives the A2A part on one page.
 
 ## See also
 

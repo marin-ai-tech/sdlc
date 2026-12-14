@@ -29,6 +29,24 @@ export interface InboxItem {
   done: boolean;
 }
 
+/** An A2A agent's question for a person (E30 B359); `sdlc task answer` answers it, not `inbox done`. */
+export interface InboxQuestion {
+  id: string;
+  kind: 'a2a-question';
+  change: string;
+  task: string;
+  executor: string;
+  a2aTask: string;
+  key: string;
+  question: string;
+  options: string[];
+  suggested?: string;
+  at: string;
+  done: boolean;
+}
+
+export type InboxEntry = InboxItem | InboxQuestion;
+
 function inboxDir(root: string): string {
   return path.join(root, INBOX_DIR);
 }
@@ -46,7 +64,7 @@ function itemOf(change: string, outcome: McpCheckOutcome, at: string): InboxItem
   return { id: newId(at, name), change, check: name, server, tool, ok, ...reason, result, at, done: false };
 }
 
-function writeItem(root: string, item: InboxItem): void {
+function writeItem(root: string, item: InboxEntry): void {
   writeTextAtomic(path.join(inboxDir(root), `${item.id}.json`), `${JSON.stringify(item, null, 2)}\n`);
 }
 
@@ -58,9 +76,9 @@ export function keepForAgent(root: string, change: string, run: VerificationRun,
   return items.map((item) => item.id);
 }
 
-function readItem(file: string): InboxItem | undefined {
+function readItem(file: string): InboxEntry | undefined {
   try {
-    const item = JSON.parse(readText(file) ?? '') as InboxItem;
+    const item = JSON.parse(readText(file) ?? '') as InboxEntry;
     return item && typeof item.id === 'string' && typeof item.change === 'string' ? item : undefined;
   } catch {
     return undefined;
@@ -68,7 +86,7 @@ function readItem(file: string): InboxItem | undefined {
 }
 
 /** Every item, newest first; unreadable files are skipped. */
-export function readInbox(root: string): InboxItem[] {
+export function readInbox(root: string): InboxEntry[] {
   let names: string[] = [];
   try {
     names = fs.readdirSync(inboxDir(root)).filter((name) => name.endsWith('.json'));
@@ -81,7 +99,7 @@ export function readInbox(root: string): InboxItem[] {
 }
 
 /** Marks an item read. An unknown id is an error naming it. */
-export function markDone(root: string, id: string): InboxItem {
+export function markDone(root: string, id: string): InboxEntry {
   const file = path.join(inboxDir(root), `${id}.json`);
   const item = ID.test(id) ? readItem(file) : undefined;
   if (!item) {
@@ -95,10 +113,37 @@ export function markDone(root: string, id: string): InboxItem {
   return { ...item, done: true };
 }
 
+/** Keeps an A2A question for a person once; returns the new item. */
+export function keepQuestion(root: string,
+  question: Omit<InboxQuestion, 'id' | 'kind' | 'at' | 'done'>): InboxQuestion {
+  const at = new Date().toISOString();
+  const item: InboxQuestion = { id: newId(at, 'a2a-question'), kind: 'a2a-question', ...question, at, done: false };
+  writeItem(root, item);
+  return item;
+}
+
+/** Marks the inbox items of one answered question done. */
+export function closeQuestion(root: string, a2aTask: string, key: string): void {
+  for (const item of readInbox(root)) {
+    if ('kind' in item && item.a2aTask === a2aTask && item.key === key && !item.done) {
+      writeItem(root, { ...item, done: true });
+    }
+  }
+}
+
+/** E2E run 2 (B362): every open question of an A2A task that no longer waits for an answer is done. */
+export function closeTaskQuestions(root: string, a2aTask: string): void {
+  for (const item of readInbox(root)) {
+    if ('kind' in item && item.a2aTask === a2aTask && !item.done) writeItem(root, { ...item, done: true });
+  }
+}
+
 /** One session-start line per open item: change, check, ok or failed, and how to mark it read. */
 export function inboxSessionLines(root: string, cli = 'sdlc'): string[] {
   const open = readInbox(root).filter((item) => !item.done);
-  return open.map((item) => t('session.inboxItem', {
+  return open.map((item) => 'kind' in item ? t('session.inboxQuestion', {
+    change: item.change, task: item.task, executor: item.executor, cli,
+  }) : t('session.inboxItem', {
     change: item.change,
     check: item.check,
     state: t(item.ok ? 'session.inboxOk' : 'session.inboxFailed'),

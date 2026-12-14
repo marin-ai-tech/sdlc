@@ -49,6 +49,9 @@ import { timelineCommand } from '../commands/timeline.js';
 import {
   taskCheckResultCommand, taskExecutorTokenCommand, taskExecutorsCommand, taskExportCommand,
 } from '../commands/task.js';
+import { taskExecutorAcceptCommand, taskExecutorCheckCommand } from '../commands/a2a-executors.js';
+import { boardSendCommand, boardSyncCommand } from '../commands/a2a-board.js';
+import { taskAnswerCommand } from '../commands/a2a-answer.js';
 import {
   boardClaimCommand, boardHeartbeatCommand, boardListCommand, boardReleaseCommand, boardSubmitCommand,
   boardReopenCommand, boardDispatchCommand, boardAuctionCommand, boardBidCommand, boardAwardCommand,
@@ -532,6 +535,19 @@ export function buildProgram(): Command {
   executors.command('token <id>').description(cmdDesc('cmd.task.executors.token'))
     .option('--json', 'output JSON')
     .action((id, opts) => taskExecutorTokenCommand(id, opts));
+  executors.command('check <name>').description(cmdDesc('cmd.task.executors.check'))
+    .option('--json', 'output JSON')
+    .action((name, opts) => taskExecutorCheckCommand(name, opts));
+  executors.command('accept <name>').description(cmdDesc('cmd.task.executors.accept'))
+    .requiredOption('--expect-digest <digest>', cmdDesc('option.a2aExpectDigest'))
+    .option('--json', 'output JSON')
+    .action((name, opts) => taskExecutorAcceptCommand(name, opts.expectDigest, opts));
+  task.command('answer').description(cmdDesc('cmd.task.answer'))
+    .requiredOption('--change <id>', 'change id')
+    .requiredOption('--task <n.m>', 'task id')
+    .requiredOption('--text <answer>', cmdDesc('option.a2aAnswerText'))
+    .option('--json', 'output JSON')
+    .action((opts) => taskAnswerCommand(opts));
   task.command('export').description(cmdDesc('cmd.task.export'))
     .option('--ext-json <json>', 'namespaced task extension JSON')
     .option('--change <id>', 'change id')
@@ -562,6 +578,19 @@ export function buildProgram(): Command {
     .option('--lease <seconds>', 'lease in seconds (default: 900, max: 86400)')
     .option('--json', 'output JSON')
     .action((opts) => boardDispatchCommand(opts));
+  board.command('send').description(cmdDesc('cmd.board.send'))
+    .requiredOption('--change <id>', 'change id')
+    .requiredOption('--task <n.m>', 'task id')
+    .requiredOption('--executor <id>', 'executor id from openspec/executors.yaml')
+    .option('--lease <seconds>', 'lease in seconds (default: 900, max: 86400)')
+    .option('--continue', cmdDesc('option.a2aContinue'))
+    .option('--json', 'output JSON')
+    .action((opts) => boardSendCommand(opts));
+  board.command('sync').description(cmdDesc('cmd.board.sync'))
+    .option('--change <id>', 'change id')
+    .option('--wait <seconds>', cmdDesc('option.a2aWait'))
+    .option('--json', 'output JSON')
+    .action((opts) => boardSyncCommand(opts));
   board.command('auction').description(cmdDesc('cmd.board.auction'))
     .requiredOption('--change <id>', 'change id')
     .requiredOption('--task <n.m>', 'task id')
@@ -643,6 +672,9 @@ export function buildProgram(): Command {
     .description(cmdDesc('cmd.review'))
     .option('--change <id>', 'change id')
     .option('--base <ref>', 'base ref for the diff (default: review.base or origin/HEAD)', baseOption)
+    .option('--executor <id>', 'executor id from openspec/executors.yaml')
+    .option('--skill <id>', cmdDesc('option.a2aReviewSkill'))
+    .option('--wait <seconds>', cmdDesc('option.a2aReviewWait'))
     .option('--json', 'output JSON')
     .action((action, opts) => reviewCommand(action, opts));
 

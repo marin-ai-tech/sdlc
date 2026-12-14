@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ensureLocalIgnore } from './local-ignore.js';
 import { SdlcError } from './errors.js';
-import { acquireWriterLock, recoverWriterLock } from './writer-lock.js';
+import { acquireWriterLock, recoverWriterLock, regularLockFile } from './writer-lock.js';
 
 function refused(detail: string): never {
   throw new SdlcError('log_write', detail);
@@ -24,10 +24,7 @@ export function logFile(root: string, name: string): string {
   const dir = logDirectory(root);
   if (!/^[a-zA-Z0-9.-]+$/.test(name)) refused('Invalid log filename');
   const file = path.join(dir, name);
-  try {
-    const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1) refused('Linked log file is refused');
-  } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  regularLockFile(file, 'Linked log file is refused', false, refused);
   return file;
 }
 

@@ -58,6 +58,10 @@ The roles' skills and `stages.<stage>.skills` belong to a stage. In Claude Code 
 48 KiB is printed; the skill that does not fit, every later one and a missing one are named, to load by name. Other
 tools, and skills started without the command, keep the step that names the skills to load.
 
+## A2A agents
+
+`sdlc team sync` lists the registry's A2A agents (`list_a2a_agents`); use one with `registry:` in `executors.yaml`.
+
 ## Protection
 
 Agents cannot edit accepted roles, the team record, installed team skills or the generated `sdlc-*` files: otherwise

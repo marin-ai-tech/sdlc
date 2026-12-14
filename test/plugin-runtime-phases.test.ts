@@ -6,7 +6,10 @@ const control = vi.hoisted(() => ({ startup: 0, cleanupHangs: false, malformed: 
 
 vi.mock('node:worker_threads', async () => {
   const { EventEmitter } = await import('node:events');
-  return { Worker: class extends EventEmitter {
+  // B364: the real worker reports its trusted execution time and has a result port; the double keeps that protocol.
+  const native = await vi.importActual<typeof import('node:worker_threads')>('node:worker_threads');
+  const { MessageChannel, receiveMessageOnPort } = native;
+  return { MessageChannel, receiveMessageOnPort, Worker: class extends EventEmitter {
     private timer: ReturnType<typeof setTimeout>;
     private hangs = control.cleanupHangs;
     constructor() {
@@ -17,8 +20,9 @@ vi.mock('node:worker_threads', async () => {
     postMessage(message: unknown) {
       if ((message as { phase?: string }).phase !== 'execute') throw new Error('Missing execute handshake');
       if (control.executionHangs) return;
-      const result = control.malformed ? { phase: 'result', ok: true, result: { output: 1 }, extra: true }
-        : { phase: 'result', ok: true, result: { output: 42 } };
+      const result = control.malformed
+        ? { phase: 'result', ok: true, result: { output: 1 }, elapsedMs: 0, extra: true }
+        : { phase: 'result', ok: true, result: { output: 42 }, elapsedMs: 0 };
       this.emit('message', result);
     }
     stop() {

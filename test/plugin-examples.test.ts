@@ -68,7 +68,8 @@ describe('runtime plugin reference packages', () => {
     p.raw.plugins[name].enabled = false;
     fs.writeFileSync(p.file, stringify(p.raw));
     await expect(p.call('read')).rejects.toMatchObject({ code: 'plugin_disabled' });
-  }, 30000);
+    // Five CLI runs: 16-21 s on Windows, 32 s once under a loaded shard. The limit stops a hang, not a slow host.
+  }, 60000);
 
   it.each(names)('Reference examples execute the real path: %s', async (name) => {
     const p = project(name);

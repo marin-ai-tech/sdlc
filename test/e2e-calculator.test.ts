@@ -8,6 +8,7 @@ import { parseDocument } from 'yaml';
 import { buildProgram } from '../src/cli/index.js';
 import { capturePackage } from '../dist/plugins/package.js';
 import { BIN, git, humanEnv, initGitRepo, read, REPO_ROOT, runCli, tempDir, write } from './helpers.js';
+import { reckonLikeCard, startCardServer } from './fixtures/a2a-card-server.js';
 
 /**
  * The demo: a small team builds a calculator with sdlc, using every command.
@@ -396,6 +397,41 @@ describe('demo: a team builds a calculator with sdlc (every command)', { timeout
       ['board', 'reopen', '--change', 'basic-arithmetic', '--task', '1.1', '--reason',
         'The returned result does not cover the empty-input case.', '--json'],
       'Alice rejects the submitted result with a reason; its claim is reopened without changing the task checkbox.');
+  });
+
+  it('7b. an A2A agent is registered and a person accepts its card by digest', async () => {
+    // 0.39.0 (E30 wave 1, B355): an agent reached over A2A is an executor of type a2a. Anyone may check its card;
+    // only a person accepts the digest it serves. The entry is removed again so later steps keep the board registry.
+    const agent = await startCardServer(reckonLikeCard());
+    try {
+      const file = path.join(root, 'openspec/executors.yaml');
+      const before = read(file);
+      const entry = ['  calc-a2a:', '    type: a2a', `    card: ${agent.cardUrl}`, '    token_env: CALC_A2A_TOKEN',
+        '    workspace: ../calc-a2a', '    max_risk: medium', ''].join('\n');
+      write(file, `${before}${entry}`);
+      commit('alice', 'An A2A agent in the executor registry');
+      const checked = step('executor-check', 'build', 'agent', ['task', 'executors', 'check', 'calc-a2a', '--json'],
+        'The agent card as served: version, skills and the digest of its exact bytes; not accepted yet.');
+      const digest = checked.json<{ digest: string }>().digest;
+      step('executor-accept', 'build', 'alice',
+        ['task', 'executors', 'accept', 'calc-a2a', '--expect-digest', digest, '--json'],
+        'Alice accepts the card digest she saw; a changed card waits for a person again.');
+      // 0.39.0 (E30 wave 2, B357): sending needs the token in the sender's own environment; without it nothing is
+      // claimed or sent. Sync follows the A2A tasks bound to claims; here there are none.
+      step('board-send', 'build', 'agent',
+        ['board', 'send', '--change', 'basic-arithmetic', '--task', '1.2', '--executor', 'calc-a2a', '--json'],
+        'No CALC_A2A_TOKEN in this shell: refused before any claim, nothing sent.', { expect: 1 });
+      step('board-sync', 'build', 'agent', ['board', 'sync', '--json'],
+        'Sync asks every claim bound to an A2A task for its state; no claim is bound yet.');
+      // 0.39.0 (E30 B359): an agent's question waits in the inbox for a person, who answers it on the same task.
+      step('task-answer', 'build', 'alice',
+        ['task', 'answer', '--change', 'basic-arithmetic', '--task', '1.2', '--text', 'round half up', '--json'],
+        'Only a person answers an A2A question; no claim waits for one here, so nothing is sent.', { expect: 1 });
+      write(file, before);
+      commit('alice', 'The A2A agent leaves the demo registry');
+    } finally {
+      await agent.stop();
+    }
   });
 
   it('8. review with lenses; a finding is deferred; the author cannot approve his own review', () => {

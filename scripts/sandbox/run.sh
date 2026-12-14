@@ -42,7 +42,9 @@ fi
 
 WORKERS="${SANDBOX_WORKERS:-2}"
 step typecheck npm run typecheck
-for shard in 1/4 2/8 6/8 3/8 7/8 4/4; do
+# Files go round-robin over the sorted list, so 1/8 and 5/8 are exactly 1/4 and 4/4 is 4/8 with 8/8. 1/4 ran past its
+# 1800 s limit on 225aa4f0 (0.39.0 merge) with every test green; it runs as its two eighths since then.
+for shard in 1/8 5/8 2/8 6/8 3/8 7/8 4/4; do
   step "test-${shard/\//-of-}" node scripts/test-shards.mjs --shard "$shard" --workers "$WORKERS"
 done
 # The files listed in test/unstable.json run apart from the shards, as a required stage of their own.

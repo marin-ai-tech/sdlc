@@ -1,4 +1,4 @@
-import type { Worker } from 'node:worker_threads';
+import { receiveMessageOnPort, type MessagePort, type Worker } from 'node:worker_threads';
 import { LIMITS, fail, keys, object, type PluginResponse } from './api.js';
 import { responseEnvelope } from './response.js';
 import type { Invocation } from './runtime.js';
@@ -65,8 +65,14 @@ function workerResult(raw: unknown, input: Invocation): PluginResponse | null | 
     keys(message, ['phase'], 'worker ready');
     return 'ready';
   }
-  keys(message, ['phase', 'ok', 'result', 'code', 'detail'], 'worker result');
+  keys(message, ['phase', 'ok', 'result', 'code', 'detail', 'elapsedMs'], 'worker result');
   if (message.phase !== 'result') fail('plugin_runtime', 'Unknown plugin worker phase');
+  if (typeof message.elapsedMs !== 'number' || !Number.isFinite(message.elapsedMs) || message.elapsedMs < 0) {
+    fail('plugin_runtime', 'Invalid plugin worker execution time');
+  }
+  if (message.elapsedMs > (input.hook ? LIMITS.hookMs : LIMITS.operationMs)) {
+    fail('plugin_timeout', 'Plugin execution deadline exceeded');
+  }
   if (message.ok === false && typeof message.code === 'string' && typeof message.detail === 'string'
     && !Object.hasOwn(message, 'result')) fail(message.code, message.detail);
   if (message.ok !== true || !Object.hasOwn(message, 'result')
@@ -81,8 +87,9 @@ function workerResult(raw: unknown, input: Invocation): PluginResponse | null | 
 }
 
 export function exchangeWorker(worker: Worker, input: Invocation, deadline: number,
-  manifest: Parameters<typeof responseEnvelope>[1], startupDeadline: number): Promise<PluginResponse | null> {
-  return new WorkerExchange(worker, input, deadline, manifest, startupDeadline).start();
+  manifest: Parameters<typeof responseEnvelope>[1], startupDeadline: number,
+  resultPort: MessagePort): Promise<PluginResponse | null> {
+  return new WorkerExchange(worker, input, deadline, manifest, startupDeadline, resultPort).start();
 }
 
 class WorkerExchange {
@@ -95,7 +102,8 @@ class WorkerExchange {
   private reject!: (error: unknown) => void;
 
   constructor(private worker: Worker, private input: Invocation, private deadline: number,
-    private manifest: Parameters<typeof responseEnvelope>[1], private startupDeadline: number) {}
+    private manifest: Parameters<typeof responseEnvelope>[1], private startupDeadline: number,
+    private resultPort: MessagePort) {}
 
   start(): Promise<PluginResponse | null> {
     return new Promise((resolve, reject) => {
@@ -112,6 +120,7 @@ class WorkerExchange {
     if (this.settled) return;
     this.settled = true;
     clearTimeout(this.timer);
+    this.resultPort.close();
     this.worker.off('message', this.message);
     this.worker.off('error', this.errorEvent);
     this.worker.off('exit', this.exitEvent);
@@ -130,7 +139,10 @@ class WorkerExchange {
     this.phase = phase;
     this.until = Math.min(this.deadline, until);
     this.timer = setTimeout(() => {
-      try { this.checkTime(); }
+      try {
+        if (this.executing && this.drainResult()) return;
+        this.checkTime();
+      }
       catch (error) { this.finish(error); }
       if (!this.settled) this.arm(phase, this.until);
     }, Math.max(1, this.until - performance.now()));
@@ -141,24 +153,48 @@ class WorkerExchange {
     catch (error) { this.finish(error); }
   }
 
-  private errorEvent = (): void => this.runtimeFailure('Plugin worker failed');
-  private exitEvent = (): void => this.runtimeFailure('Plugin worker exited before its result');
+  private errorEvent = (): void => {
+    try { if (this.executing && this.drainResult()) return; }
+    catch (error) { this.finish(error); return; }
+    this.runtimeFailure('Plugin worker failed');
+  };
+  private exitEvent = (): void => {
+    try { if (this.executing && this.drainResult()) return; }
+    catch (error) { this.finish(error); return; }
+    this.runtimeFailure('Plugin worker exited before its result');
+  };
+
+  private drainResult(): boolean {
+    const queued = receiveMessageOnPort(this.resultPort);
+    if (!queued) return false;
+    this.acceptResult(queued.message);
+    return true;
+  }
+
+  /** The worker's own elapsedMs is judged in workerResult; a host stall before this call is not the guest's time. */
+  private acceptResult(raw: unknown): void {
+    if (!this.executing) fail('plugin_runtime', 'Plugin result preceded execution');
+    const result = workerResult(raw, this.input);
+    if (result === 'ready') fail('plugin_runtime', 'Duplicate plugin readiness');
+    const response = result === null ? null
+      : responseEnvelope(result, this.manifest, this.input.operation ?? '', this.input.hook);
+    this.finish(undefined, response);
+  }
 
   private message = (raw: unknown): void => {
+    if (this.settled) return;
     try {
-      this.checkTime();
-      const result = workerResult(raw, this.input);
-      if (result === 'ready') {
+      if (this.executing) {
+        // The parent channel's copy decides; the port copy only serves timer, error and exit paths after a stall.
+        this.acceptResult(raw);
+      } else {
+        this.checkTime();
+        const result = workerResult(raw, this.input);
+        if (result !== 'ready') fail('plugin_runtime', 'Plugin result preceded execution');
         if (this.executing) fail('plugin_runtime', 'Duplicate plugin readiness');
         this.executing = true;
         this.arm('execution', performance.now() + (this.input.hook ? LIMITS.hookMs : LIMITS.operationMs));
         this.worker.postMessage({ phase: 'execute' });
-      } else {
-        if (!this.executing) fail('plugin_runtime', 'Plugin result preceded execution');
-        const response = result === null ? null
-          : responseEnvelope(result, this.manifest, this.input.operation ?? '', this.input.hook);
-        this.checkTime();
-        this.finish(undefined, response);
       }
     } catch (error) { this.finish(error); }
   };

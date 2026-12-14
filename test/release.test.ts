@@ -132,6 +132,55 @@ describe('the release archive (B246)', () => {
   }, 960000);
 });
 
+describe('the server release build (0.39.0, E2E finding R1-N1)', () => {
+  // The archive built on the server (`remote-test.mjs` takes one plain command) kept `prepare: tsc`, because the
+  // command was a bare `npm pack`. `--pack <folder>` makes that archive the same as the CI one in one command.
+  const packed = (dir: string, out: string) => spawnSync(process.execPath,
+    ['scripts/release-branch.mjs', '--pack', out], { cwd: dir, encoding: 'utf-8', timeout: 600000 });
+  const manifestOf = (tgz: string) => JSON.parse(spawnSync('tar',
+    ['-xOf', tgz.replace(/\\/g, '/'), 'package/package.json', '--force-local'], { encoding: 'utf-8' }).stdout);
+
+  it('R1-N1.1 --pack writes one archive without prepare, with dist, and leaves package.json as it was', () => {
+    const dir = snapshot();
+    const before = fs.readFileSync(path.join(dir, 'package.json'), 'utf-8');
+    const out = tempDir('sdlc-release-pack-');
+    const run = packed(dir, out);
+    expect(run.status, `${run.stdout}\n${run.stderr}`.slice(-3000)).toBe(0);
+    const archives = fs.readdirSync(out).filter((name) => name.endsWith('.tgz'));
+    expect(archives).toHaveLength(1);
+    const tgz = path.join(out, archives[0]);
+    const manifest = manifestOf(tgz);
+    expect(manifest.scripts.prepare).toBeUndefined();
+    expect(manifest.scripts.compile).toBe(pkg().scripts.compile);
+    expect(manifest.version).toBe(pkg().version);
+    expect(manifest.bin).toEqual(pkg().bin);
+    const list = spawnSync('tar', ['-tzf', tgz.replace(/\\/g, '/'), '--force-local'], { encoding: 'utf-8' }).stdout;
+    expect(list).toContain('package/dist/cli/index.js');
+    expect(fs.readFileSync(path.join(dir, 'package.json'), 'utf-8')).toBe(before);
+    expect(fs.readdirSync(dir).filter((name) => name.endsWith('.tgz'))).toEqual([]);
+  }, 660000);
+
+  it('R1-N1.2 negative: a failed pack still restores package.json and leaves no archive', () => {
+    const dir = snapshot();
+    const before = fs.readFileSync(path.join(dir, 'package.json'), 'utf-8');
+    const notFolder = path.join(tempDir('sdlc-release-pack-'), 'file');
+    fs.writeFileSync(notFolder, 'a file where the folder should be\n');
+    const run = packed(dir, notFolder);
+    expect(run.status).not.toBe(0);
+    expect(fs.readFileSync(path.join(dir, 'package.json'), 'utf-8')).toBe(before);
+    expect(fs.readdirSync(dir).filter((name) => name.endsWith('.tgz'))).toEqual([]);
+  }, 660000);
+
+  it('R1-N1.3 negative: --pack without a folder is refused and changes nothing', () => {
+    const dir = snapshot();
+    const before = fs.readFileSync(path.join(dir, 'package.json'), 'utf-8');
+    const run = spawnSync(process.execPath, ['scripts/release-branch.mjs', '--pack'], { cwd: dir, encoding: 'utf-8' });
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toMatch(/--pack/);
+    expect(fs.readFileSync(path.join(dir, 'package.json'), 'utf-8')).toBe(before);
+  });
+});
+
 describe('the release workflow', () => {
   const wf = () => parse(fs.readFileSync(WORKFLOW, 'utf-8'));
   const script = () => Object.values(wf().jobs).flatMap((job) => (job as { steps: Array<{ run?: string }> }).steps)

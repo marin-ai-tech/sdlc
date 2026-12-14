@@ -1,4 +1,4 @@
-import { parentPort, workerData } from 'node:worker_threads';
+import { parentPort, workerData, type MessagePort } from 'node:worker_threads';
 import { SdlcError } from '../core/errors.js';
 import { LIMITS, canonical, fail, json, keys, object, parseJson, type Json, type Manifest,
   type PluginResponse } from './api.js';
@@ -19,6 +19,7 @@ interface Request {
   manifest: Manifest; files: Array<[string, Uint8Array]>; operation?: string;
   input?: Json; state?: Json; revision?: number; config?: Json; context?: Json; preflight?: boolean; hook?: boolean;
   validate?: { kind: 'taskExt' | 'bidExt' | 'config' | 'state'; value: Json };
+  resultPort: MessagePort;
 }
 
 function range(memory: WasmMemory, pointer: number, length: number): Uint8Array {
@@ -98,23 +99,41 @@ function execute({ request, schemas, memory, instance }: Prepared): Json {
     request.hook === true) as unknown as Json;
 }
 
-function ready(prepared: Prepared): Promise<Json> {
+function failureMessage(error: unknown, elapsedMs: number) {
+  return { phase: 'result', ok: false,
+    code: error instanceof SdlcError ? error.code : 'plugin_runtime',
+    detail: error instanceof SdlcError ? error.message : 'Plugin worker failed', elapsedMs };
+}
+
+function ready(prepared: Prepared): Promise<object> {
   return new Promise((resolve, reject) => {
     parentPort!.once('message', (raw: unknown) => {
       try {
         const message = object(raw, 'worker execute');
         keys(message, ['phase'], 'worker execute');
         if (message.phase !== 'execute') fail('plugin_runtime', 'Missing execution handshake');
-        resolve(execute(prepared));
+        const started = performance.now();
+        try {
+          const result = execute(prepared);
+          resolve({ phase: 'result', ok: true, result, elapsedMs: performance.now() - started });
+        } catch (error) {
+          resolve(failureMessage(error, performance.now() - started));
+        }
       } catch (error) { reject(error); }
     });
     parentPort!.postMessage({ phase: 'ready' });
   });
 }
 
-prepare(workerData as Request).then(ready).then(
-  (result) => parentPort!.postMessage({ phase: 'result', ok: true, result }),
-  (error: unknown) => parentPort!.postMessage({ phase: 'result', ok: false,
-    code: error instanceof SdlcError ? error.code : 'plugin_runtime',
-    detail: error instanceof SdlcError ? error.message : 'Plugin worker failed' }),
-).finally(() => parentPort!.close());
+const request = workerData as Request;
+prepare(request).then(ready).then(
+  (message) => message,
+  (error: unknown) => failureMessage(error, 0),
+).then((message) => {
+  // The host drains this port after a stall; the normal message path also serves worker doubles.
+  request.resultPort.postMessage(message);
+  parentPort!.postMessage(message);
+}).finally(() => {
+  request.resultPort.close();
+  parentPort!.close();
+});

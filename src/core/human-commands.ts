@@ -14,4 +14,7 @@ export const HUMAN_COMMANDS = [
   'ci init',
   // Issuing an executor's token is a person's decision (B118): the token is an identity, not a config value.
   'task executors token',
+  'task executors accept',
+  // An A2A agent's question may ask for a decision the plan did not make: a person answers it (E30 B359).
+  'task answer',
 ] as const;

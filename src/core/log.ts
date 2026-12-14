@@ -49,6 +49,14 @@ export interface LogEntry {
   task?: string;
   /** Executor id of `task.exported` / `task.result_checked` entries (B116). */
   executor?: string;
+  /** Version of a person-accepted A2A Agent Card. */
+  version?: string;
+  /** A2A task id of an `a2a.*` entry (E30 wave 2). */
+  a2aTask?: string;
+  /** A2A task state of an `a2a.task_state` entry. */
+  state?: string;
+  /** The agent's own cost estimate in USD of an `a2a.result_landed` entry; null when it gave none. */
+  cost?: number | null;
   plugin?: { name: string; version: string; digest: string; eventId: string; request: string; transaction: string; payload: Json };
   sdlc: string;
   license: string;
@@ -83,6 +91,10 @@ function logEntry(config: Pick<SdlcConfig, 'license'>, input: LogInput, stamp: H
     ...(input.summary ? { summary: input.summary } : {}),
     ...(input.task ? { task: input.task } : {}),
     ...(input.executor ? { executor: input.executor } : {}),
+    ...(input.version ? { version: input.version } : {}),
+    ...(input.a2aTask ? { a2aTask: input.a2aTask } : {}),
+    ...(input.state ? { state: input.state } : {}),
+    ...(input.cost !== undefined ? { cost: input.cost } : {}),
     ...(input.plugin ? { plugin: input.plugin } : {}),
     sdlc: stamp.version, license: stamp.license,
   };

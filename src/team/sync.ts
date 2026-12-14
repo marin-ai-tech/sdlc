@@ -5,6 +5,7 @@ import { normalizeNewlines, readText, writeTextAtomic } from '../core/fs-utils.j
 import type { Locale } from '../core/i18n.js';
 import { shownValue } from '../core/shown-value.js';
 import { refreshPackWorkflows } from '../integrations/install.js';
+import { registryA2aAgents, type RegistryA2aAgent } from './a2a-agents.js';
 import { assertRolesReadable } from './accepted.js';
 import { registryDraft } from './draft.js';
 import { packDrafts, type PackReport } from './packs.js';
@@ -42,7 +43,7 @@ export interface SyncResult {
   warnings?: Refused[];
   /** B316: accepted roles whose draft differs only by the registry's source marker. */
   markerOnly?: string[];
-  registry?: { server: string; reachable: boolean; roles: string[]; error?: string };
+  registry?: { server: string; reachable: boolean; roles: string[]; a2aAgents: RegistryA2aAgent[]; error?: string };
   packs?: PackReport[];
 }
 
@@ -106,13 +107,16 @@ async function registryDrafts(config: SdlcConfig, locale: Locale, result: SyncRe
   if (!server) return [];
   try {
     const warnings = result.warnings ?? [];
-    const drafts = await withRegistry(server, (call) => fetchRoles(call, locale, server.name, result.refused, warnings));
+    const { drafts, a2aAgents } = await withRegistry(server, async (call) => ({
+      drafts: await fetchRoles(call, locale, server.name, result.refused, warnings),
+      a2aAgents: await registryA2aAgents(call),
+    }));
     if (warnings.length > 0) result.warnings = warnings;
-    result.registry = { server: server.name, reachable: true, roles: drafts.map((draft) => draft.id) };
+    result.registry = { server: server.name, reachable: true, roles: drafts.map((draft) => draft.id), a2aAgents };
     return drafts;
   } catch (error) {
     if (error instanceof RegistryToolsMissing) throw error;
-    result.registry = { server: server.name, reachable: false, roles: [], error: failure(error) };
+    result.registry = { server: server.name, reachable: false, roles: [], a2aAgents: [], error: failure(error) };
     return [];
   }
 }

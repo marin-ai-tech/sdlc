@@ -17,6 +17,12 @@ can focus on intent and risk.
 4. Important findings are fixed (or accepted with a reason) before the person is asked.
 5. `sdlc review check --change <id>` must report no open blocking finding and full coverage.
 
+## A pass by an A2A agent
+
+`sdlc review a2a --change <id> --executor <id>` adds one pass from an A2A agent as its own section of
+`review.md`. Its findings are always open; text outside the finding format is quoted under
+`Raw report (not parsed)`. The pass moves no gate.
+
 ## What the person does
 
 - `sdlc review suggest --change <id>` proposes who should review: code owners of the changed files first, never an

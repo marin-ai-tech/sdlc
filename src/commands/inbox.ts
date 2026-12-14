@@ -1,12 +1,17 @@
 import { loadProject } from '../cli/context.js';
 import { c, line, printJson, reportFailure } from '../cli/output.js';
 import { t } from '../core/i18n.js';
-import { markDone, readInbox, type InboxItem } from '../mcp/inbox.js';
+import { markDone, readInbox, type InboxEntry } from '../mcp/inbox.js';
 
 /** `sdlc inbox list` / `sdlc inbox done <id>`: MCP results kept for the agent (see src/mcp/inbox.ts). */
-function itemLine(item: InboxItem): string {
-  const state = item.ok ? c.green(t('session.inboxOk')) : c.red(t('session.inboxFailed'));
+function itemLine(item: InboxEntry): string {
   const done = item.done ? c.dim(` ${t('inbox.read')}`) : '';
+  if ('kind' in item) {
+    const options = item.options.length > 0 ? `  [${item.options.join(' | ')}]` : '';
+    return `${item.id}  ${item.change}#${item.task}  ${t('inbox.question', { executor: item.executor })} `
+      + `${item.question}${options}${done}`;
+  }
+  const state = item.ok ? c.green(t('session.inboxOk')) : c.red(t('session.inboxFailed'));
   return `${item.id}  ${item.change}  ${item.check} (${item.server}/${item.tool})  ${state}${done}`;
 }
 

@@ -42,9 +42,14 @@ export function expireDispatches(root: string, config: SdlcConfig, board: Board,
   }
 }
 
+/** E30 B359/B362: a claim whose A2A agent waits on a person's answer does not run out; a person may release it. */
+export function waitsForPerson(claim: Board['claims'][number]): boolean {
+  return claim.a2a?.waiting === true;
+}
+
 export function expireHeldClaims(root: string, config: SdlcConfig, board: Board, now: number): void {
   for (const claim of board.claims) {
-    if (claim.state !== 'held' || Date.parse(claim.expiresAt) > now) continue;
+    if (claim.state !== 'held' || Date.parse(claim.expiresAt) > now || waitsForPerson(claim)) continue;
     claim.state = 'expired';
     claim.expiredAt = new Date(now).toISOString();
     appendLog(root, config, {

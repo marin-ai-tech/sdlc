@@ -2,6 +2,50 @@
 
 All notable changes to sdlc. Versions follow [Semantic Versioning](https://semver.org/); while the major version is 0, a minor version may change behavior.
 
+## 0.39.0 — 2026-12-14
+
+### Added
+- An A2A agent can be an executor. `openspec/executors.yaml` takes `type: a2a` with `card` (or `registry`),
+  `token_env`, `workspace`, `skill`, `review_skill`, `dialect` (`plain` or `reckon`) and `card_sha256`.
+  `sdlc task executors check` fetches the card read-only (private addresses only, no redirects, 64 KiB, 5 s) and
+  prints its digest; `sdlc task executors accept --expect-digest` is a person's command. Every A2A call fetches the
+  card again and reads the token only after the digest matches.
+- `sdlc board send --executor <a2a executor>` claims the task, puts the executor's workspace on the task branch and
+  sends the whole task: the item, every scenario in full, the plan's files and proof, the forbidden paths and, on a
+  resend, the last attempt's reasons. `sdlc board sync` follows the A2A task: a completed task's result lands once as
+  a commit under the same checks as any executor's, a failed one releases the claim with the agent's reasons.
+  `sdlc board release` cancels the A2A task first.
+- An A2A agent's question reaches a person through `sdlc inbox list`. `sdlc task answer` is a person's command; an
+  agent session is refused. While the question waits, the claim does not run out.
+- `sdlc review a2a --change <id> --executor <id>` asks an A2A agent for a review pass. The brief names the finding
+  format, and the answer is parsed strictly into its own section of review.md: findings are always open, every other
+  line is kept quoted as a raw report.
+- An `a2a` executor may name `registry: <id>`: the card is taken from the team registry's reviewed A2A agent, and a
+  new version still waits for a person's digest. `sdlc team sync` lists the registry's A2A agents.
+
+### Fixed
+- Under writer contention a command no longer fails with "Unsafe writer ownership metadata" or "Linked log file is
+  refused" while another process is deleting its lock file: the deletion is waited out for up to 250 ms. A hard
+  link, symlink or non-regular file is still refused at once.
+- A fast plugin is no longer refused with "Plugin execution deadline exceeded" when the host was blocked before it
+  read the result: the limit is judged by the plugin's own run time.
+- The release archive built on the server no longer carries the `prepare` script, like the CI one.
+- With `dialect: reckon`, a review pass names the review base instead of carrying the diff and keeps its text short,
+  because Reckon serve puts that text on a command line. A task sends `base` only for the review skills.
+- An A2A agent's refusal shows its error code and wording, cut to 300 characters, with control characters and the
+  token removed.
+- A person's answer to an A2A agent returns at once and is recorded; a question nobody can answer any more (the claim
+  was released, or the agent moved on) leaves the inbox.
+- A Proof item wrapped over several lines reaches the agent as one whole entry.
+
+### Known limits
+- If the answer to an A2A agent is delivered but the call fails afterwards, sdlc records no `a2a.answered`; the
+  question stays open and a second answer is possible.
+- An A2A review pass reads the committed tree: commit the log and the verification evidence before
+  `sdlc review a2a`, or the agent may report them as missing.
+- On Linux, a writer lock taken in the same moment by several processes can still fail one of them; the case runs
+  in the unstable group.
+
 ## 0.38.0 — 2026-12-05
 
 ### Security

@@ -8,6 +8,7 @@ import { beforeBoardCommit, boardLockWait, finalizeBoard, flushObservations, pre
 import { parseExtensions, type Extensions } from '../plugins/api.js';
 import { acquireWriterLock } from './writer-lock.js';
 import { logFile } from './log-write.js';
+import { parseA2aBinding, type A2aBinding } from './board-a2a.js';
 
 /**
  * The board file and its lock (B118a, epic E16): `openspec/.sdlc/board.json` holds the claims the agents of the
@@ -46,6 +47,8 @@ export interface BoardClaim {
   reason?: string;
   reopenedAt?: string;
   escalate?: boolean;
+  /** The A2A task the claim is bound to (E30 wave 2). */
+  a2a?: A2aBinding;
 }
 
 export interface BoardDispatch {
@@ -139,6 +142,8 @@ function claimOf(value: unknown): BoardClaim {
     if (typeof raw[name] === 'string') claim[name] = raw[name] as string;
   }
   parseReopenFields(raw, claim);
+  const a2a = parseA2aBinding(raw.a2a);
+  if (a2a !== undefined) claim.a2a = a2a;
   return claim;
 }
 

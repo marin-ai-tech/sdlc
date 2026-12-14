@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import { reviewA2aCommand } from './a2a-review.js';
 import { loadProject, recordChangeEvent, type ProjectContext } from '../cli/context.js';
 import { c, line, printJson, reportFailure } from '../cli/output.js';
 import { emitNextHint, resolveNext } from '../cli/next-hint.js';
@@ -324,9 +325,12 @@ function diffCommand(hash: string, tree: boolean): string {
   return `git diff ${hash}${tree ? '..' : '...'}HEAD && git diff HEAD`;
 }
 
-export async function reviewCommand(action: string, opts: { change?: string; base?: string; json?: boolean }): Promise<void> {
+export async function reviewCommand(action: string, opts: {
+  change?: string; base?: string; json?: boolean; executor?: string; skill?: string; wait?: string;
+}): Promise<void> {
   try {
     if (action === 'suggest') return reviewSuggest(opts);
+    if (action === 'a2a') return reviewA2aCommand(opts);
     if (action !== 'context' && action !== 'check') {
       throw new SdlcError('invalid_action', { key: 'error.use_sdlc_review_context_or_sdlc_review_check' });
     }

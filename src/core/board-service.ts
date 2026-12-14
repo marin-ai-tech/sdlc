@@ -1,11 +1,13 @@
 import type { SdlcConfig } from './config.js';
 import type { ProjectPaths } from './project.js';
-import type { BoardClaim } from './board-store.js';
+import { readBoard, type BoardClaim } from './board-store.js';
 import { boardTaskListing, claimTask, heartbeatClaim, releaseClaim, submitClaim } from './board.js';
 import { bidTask, type BidOptions } from './board-market.js';
 import { git } from './git.js';
 import { runPrepared } from '../plugins/evaluation.js';
 import type { Actor } from '../plugins/api.js';
+import { cancelBoundTask } from '../a2a/cancel.js';
+import { closeTaskQuestions } from '../mcp/inbox.js';
 
 export interface BoardContext { root: string; paths: ProjectPaths; config: SdlcConfig }
 type ClaimInput = Parameters<typeof claimTask>[3];
@@ -34,9 +36,15 @@ export function heartbeatBoard(ctx: BoardContext, input: ClaimId, actor: Actor) 
     () => heartbeatClaim(ctx.root, ctx.config, input.claim, input.executor, input.request));
 }
 
-export function releaseBoard(ctx: BoardContext, input: ClaimId & { note?: string }, actor: Actor) {
-  return runPrepared(ctx.root, ctx.config, { operation: 'release', args: input, actor, board: true },
+export async function releaseBoard(ctx: BoardContext, input: ClaimId & { note?: string }, actor: Actor) {
+  // A claim bound to an A2A task in progress cancels that task first (E30 wave 2); CLI and MCP both come here.
+  await cancelBoundTask(ctx.root, ctx.config, input.claim, input.executor);
+  const a2aTask = readBoard(ctx.root).claims.find((claim) => claim.id === input.claim)?.a2a?.task;
+  const released = await runPrepared(ctx.root, ctx.config, { operation: 'release', args: input, actor, board: true },
     () => releaseClaim(ctx.root, ctx.config, input.claim, input.note, input.executor, input.request));
+  // A released task waits for nobody: its open questions leave the inbox (E2E run 2, B362).
+  if (a2aTask !== undefined) closeTaskQuestions(ctx.root, a2aTask);
+  return released;
 }
 
 export function submitBoard(ctx: BoardContext, input: ClaimId & { branch: string; base?: string }, actor: Actor) {

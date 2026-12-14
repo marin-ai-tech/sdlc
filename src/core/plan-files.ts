@@ -13,6 +13,7 @@ const FILES_TITLE = /^files\s+that\s+change\s*$/i;
 const BACKTICKED = /`([^`\s]+)`/g;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+\.)\s+(?:`[^`]+`\s*)?([^\s`]+)/;
 const GLOB_CHARS = /[*?[{]/;
+const PROOF_ITEM = /^(?:[-*+]|\d+[.)])\s+(.*)$/;
 
 /** One spelling per planned path: forward slashes, no leading `./`. */
 function cleanPath(raw: string): string {
@@ -80,9 +81,28 @@ function sectionLines(planText: string, title: RegExp): string[] {
       inSection = heading[1].length === 2 && title.test(heading[2]);
       continue;
     }
-    if (inSection && line.trim() !== '' && !HTML_COMMENT.test(line)) lines.push(line.trim());
+    if (inSection && !HTML_COMMENT.test(line)) lines.push(line.trimEnd());
   }
   return lines;
+}
+
+/**
+ * E2E runs 1 and 2 (R1-N4): one entry per list item or paragraph, its wrapped lines joined by one space and its list
+ * marker dropped, so an agent never reads half a sentence. An indented line continues the open entry even when it
+ * starts like a marker ("  9500. The ..."); a blank line ends a paragraph.
+ */
+function proofEntries(lines: string[]): string[] {
+  const entries: string[] = [];
+  let open = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    const item = PROOF_ITEM.exec(line);
+    if (line === '') open = false;
+    else if (open && (/^\s/.test(raw) || !item)) entries[entries.length - 1] += ` ${line}`;
+    else entries.push(item ? item[1] : line);
+    if (line !== '') open = true;
+  }
+  return entries;
 }
 
 /** What the plan's "## Proof" section says proves the change; [] without plan.md or the section. */
@@ -91,7 +111,7 @@ export function readPlanProof(changeDir: string): string[] {
   if (!isFile(file)) {
     return [];
   }
-  return sectionLines(readText(file) ?? '', PROOF_TITLE);
+  return proofEntries(sectionLines(readText(file) ?? '', PROOF_TITLE));
 }
 
 /**

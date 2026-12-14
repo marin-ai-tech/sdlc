@@ -1,4 +1,4 @@
-import { Worker } from 'node:worker_threads';
+import { MessageChannel, Worker } from 'node:worker_threads';
 import { LIMITS, fail, parseExtensions, type Extensions, type Json,
   type PackageSnapshot, type PluginResponse } from './api.js';
 import { acquireWorker, closeWorker, exchangeWorker, observeWorker } from './worker-protocol.js';
@@ -59,21 +59,25 @@ export async function invoke(snapshot: PackageSnapshot, input: Invocation): Prom
   const deadline = preparationDeadline(input);
   const release = await acquireWorker(deadline);
   const startupDeadline = Math.min(deadline, performance.now() + LIMITS.startupMs);
+  const { port1, port2 } = new MessageChannel();
   let worker: Worker;
   try {
     const { timeoutMs: _timeout, deadline: _deadline, ...request } = input;
     worker = new Worker(new URL('./worker.js', import.meta.url), {
-      workerData: { ...request, manifest: snapshot.manifest, files: [...snapshot.files] },
+      workerData: { ...request, manifest: snapshot.manifest, files: [...snapshot.files], resultPort: port2 },
+      transferList: [port2],
       resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 16, stackSizeMb: 4 },
     });
   } catch (error) {
+    port1.close();
+    port2.close();
     release();
     throw error;
   }
   const state = observeWorker(worker);
   let result: PluginResponse | null = null;
   let failure: unknown;
-  try { result = await exchangeWorker(worker, input, deadline, snapshot.manifest, startupDeadline); }
+  try { result = await exchangeWorker(worker, input, deadline, snapshot.manifest, startupDeadline, port1); }
   catch (error) { failure = error; }
   // The exchange judged the caller deadline when the result arrived; a slow close only quarantines the worker.
   const closed = await closeWorker(worker, state, release);

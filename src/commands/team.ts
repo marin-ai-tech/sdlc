@@ -46,6 +46,10 @@ function printPackContents(name: string, contents: PackContentsReport): void {
 function printSync(result: SyncResult): void {
   const registry = result.registry;
   if (registry?.reachable) line(t('team.sync.registry', { server: registry.server, count: registry.roles.length }));
+  if (registry?.reachable && registry.a2aAgents.length > 0) {
+    const agents = registry.a2aAgents.map((a) => `${a.id}@${a.version}${a.allowed ? '' : ' (not allowed)'}`);
+    line(t('team.sync.a2aAgents', { agents: agents.join(', ') }));
+  }
   if (registry && !registry.reachable) {
     line(t('team.sync.unreachable', { server: registry.server, error: registry.error ?? '' }));
   }

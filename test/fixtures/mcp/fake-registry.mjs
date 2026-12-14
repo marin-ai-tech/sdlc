@@ -10,6 +10,8 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 
 // With `rules: [{ id, version, title, description, paths, tags, body, checksum }]` in the file it also answers
 // list_rules and get_rule (0.32.0, team rules); without it the tool list is the same as before.
+// With `a2aAgents: [{ id, version, agent_version, card_url, card_digest, allowed, reasons }]` it also answers
+// list_a2a_agents and get_a2a_agent as SkillForge's sdlc-registry plugin does (E30 B361).
 // With `noRoleTools: true` it lists only the skill tools, as SkillForge does while its sdlc-registry plugin is off
 // (B315).
 const data = JSON.parse(fs.readFileSync(process.env.FAKE_REGISTRY_FILE, 'utf-8'));
@@ -25,6 +27,10 @@ const tools = [
   ...(data.rules ? [
     { name: 'list_rules', description: 'Rules of the team', inputSchema: object() },
     { name: 'get_rule', description: 'One rule', inputSchema: object({ id: { type: 'string' } }) },
+  ] : []),
+  ...(data.a2aAgents ? [
+    { name: 'list_a2a_agents', description: 'A2A agents of the team', inputSchema: object() },
+    { name: 'get_a2a_agent', description: 'One A2A agent', inputSchema: object({ id: { type: 'string' } }) },
   ] : []),
 ];
 
@@ -44,6 +50,17 @@ function call(name, args) {
   }
   if (name === 'list_rules' && data.rules) {
     return answer({ rules: data.rules.map(({ id, version, tags, paths, checksum }) => ({ id, version, tags, paths, checksum })) });
+  }
+  if (name === 'list_a2a_agents') {
+    const agents = data.a2aAgents.map(({ id, version, agent_version, card_url, allowed }) =>
+      ({ id, version, agent_version, card_url, allowed }));
+    return answer({ a2a_agents: agents });
+  }
+  if (name === 'get_a2a_agent') {
+    const agent = data.a2aAgents.find((entry) => entry.id === args?.id);
+    if (!agent) return { isError: true, content: [{ type: 'text', text: `no A2A agent ${args?.id}` }] };
+    const { allowed, reasons, ...rest } = agent;
+    return answer({ ...rest, policy: { allowed, reasons: reasons ?? [] } });
   }
   const lists = { get_role: data.roles, get_skill: data.skills, get_rule: data.rules };
   const list = lists[name];

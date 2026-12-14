@@ -16,6 +16,7 @@ import { planOpen } from './task-contract.js';
 import { checkResult, type TaskResult } from './task-result.js';
 import { updateBoard, readBoard, type Board, type BoardClaim } from './board-store.js';
 import { boardAt } from './board-projection.js';
+import { lastA2aAttempt, type A2aAttempt } from './board-a2a.js';
 import { excludedExecutors, previousAttempts, reopenedClaims } from './board-reopen.js';
 import { activeDispatch, expireDispatches, expireHeldClaims, leaseSeconds, refuseDispatch } from './board-dispatch.js';
 import { refuseAuction, settleAuctions } from './board-market.js';
@@ -55,6 +56,10 @@ export interface BoardTaskView {
   excluded?: string[];
   closesAt?: string;
   bids?: Array<{ executor: string; agent: string; minutes: number; cost?: number; at: string }>;
+  /** The last finished A2A attempt while the task is open again (E30 wave 2). */
+  a2a?: A2aAttempt;
+  /** The question a held A2A claim waits on, for a person to answer (E30 B359). */
+  question?: string;
 }
 
 export interface ClaimResult {
@@ -131,11 +136,14 @@ export function taskView(ref: ChangeRef, task: { id: string; text: string }, boa
     view.executor = claim.executor;
     view.agent = claim.agent;
     if (claim.state === 'held') view.expiresAt = claim.expiresAt;
+    if (claim.a2a?.question) view.question = claim.a2a.question.text;
   }
   if (claim === undefined && dispatch !== undefined) {
     view.executor = dispatch.executor;
     view.expiresAt = dispatch.expiresAt;
   }
+  const a2a = claim === undefined ? lastA2aAttempt(board.claims, id) : undefined;
+  if (a2a !== undefined) view.a2a = a2a;
   const attempts = reopenedClaims(board, id);
   if (attempts.length > 0) {
     view.attempts = attempts.length;

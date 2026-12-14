@@ -19,7 +19,12 @@ export function parseLogEntry(value: unknown): LogEntry | undefined {
   const sdlc = raw.sdlc === undefined ? raw.scdl : raw.sdlc;
   const entry: Record<string, unknown> = { ...raw, sdlc };
   if (!stringFields(entry, ['ts', 'event', 'sdlc', 'license'],
-    ['change', 'by', 'detail', 'digest', 'agent', 'task', 'executor'])) return undefined;
+    ['change', 'by', 'detail', 'digest', 'agent', 'task', 'executor', 'version', 'a2aTask', 'state'])) {
+    return undefined;
+  }
+  if (raw.cost !== undefined && raw.cost !== null && !(typeof raw.cost === 'number' && Number.isFinite(raw.cost))) {
+    return undefined;
+  }
   if (raw.waitingFor !== undefined && !stringList(raw.waitingFor)) return undefined;
   if (raw.summary !== undefined && !validSummary(raw.summary)) return undefined;
   if (raw.plugin !== undefined) {

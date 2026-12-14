@@ -6,6 +6,7 @@ import { processIdentity, processState, type ProcessState } from './process-iden
 
 const WAIT = new Int32Array(new SharedArrayBuffer(4));
 const PARTIAL_AGE_MS = 120_000;
+const DELETION_WAIT_MS = 250;
 const MAX_ENTRIES = 128;
 const UNKNOWN_INSTANCE = `unknown:${randomUUID()}`;
 interface Ticket { pid: number; instance: string; nonce: string; choosing: boolean; ticket: number }
@@ -25,15 +26,35 @@ function dead(pid: number, instance?: string): boolean {
   return ['dead', 'different'].includes(processState(pid, instance));
 }
 
-function readRegular(file: string): { raw: string; age: number } | undefined {
-  try {
-    const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.size > 4096) {
-      refused('Unsafe writer ownership metadata');
+/** Only ENOENT proves absence. A zero-link or delete-pending file gets a bounded chance to disappear. */
+export function regularLockFile(file: string, unsafeDetail: string, read: false,
+  unsafeRefusal?: (detail: string) => never): fs.Stats | undefined;
+export function regularLockFile(file: string, unsafeDetail: string, read: true,
+  unsafeRefusal?: (detail: string) => never):
+  { stat: fs.Stats; raw: string } | undefined;
+export function regularLockFile(file: string, unsafeDetail: string, read: boolean,
+  unsafeRefusal: (detail: string) => never = refused):
+  fs.Stats | { stat: fs.Stats; raw: string } | undefined {
+  const deadline = performance.now() + DELETION_WAIT_MS;
+  for (;;) {
+    try {
+      const stat = fs.lstatSync(file);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink > 1 || stat.nlink < 0
+        || (read && stat.size > 4096)) unsafeRefusal(unsafeDetail);
+      if (stat.nlink === 1) return read ? { stat, raw: fs.readFileSync(file, 'utf8') } : stat;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') return undefined;
+      if (code !== 'EPERM' && code !== 'EBUSY') throw error;
     }
-    return { raw: fs.readFileSync(file, 'utf8'), age: Date.now() - stat.mtimeMs };
-  } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-  return undefined;
+    if (performance.now() >= deadline) refused('Writer metadata deletion did not complete');
+    Atomics.wait(WAIT, 0, 0, 5);
+  }
+}
+
+function readRegular(file: string): { raw: string; age: number } | undefined {
+  const record = regularLockFile(file, 'Unsafe writer ownership metadata', true);
+  return record && { raw: record.raw, age: Date.now() - record.stat.mtimeMs };
 }
 
 function ownerOf(raw: string): { pid: number; instance?: string } | undefined {

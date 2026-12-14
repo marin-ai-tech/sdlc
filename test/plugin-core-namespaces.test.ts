@@ -8,7 +8,8 @@ import { manifest } from './fixtures/plugin-modules.js';
 import { REPO_ROOT } from './helpers.js';
 
 // `review` joined with `review.round` (B226, 2026-11-16); it was already reserved as a command name.
-const coreEvents = ['adopt', 'backlog', 'change', 'config', 'deferred', 'executor', 'exploration',
+// `a2a` joined with the A2A board events (E30 wave 2, 2026-12-13): a plugin must not forge a2a.result_landed.
+const coreEvents = ['a2a', 'adopt', 'backlog', 'change', 'config', 'deferred', 'executor', 'exploration',
   'gate', 'harness', 'health', 'hook', 'layout', 'license', 'question', 'review', 'summary', 'task', 'tests', 'track',
   'verify'];
 const Ajv = createRequire(import.meta.url)('ajv/dist/2020');
