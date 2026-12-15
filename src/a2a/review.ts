@@ -112,7 +112,7 @@ function briefText(ctx: ProjectContext, ref: ChangeRef, diff: string | undefined
 
 function params(ctx: ProjectContext, executor: Executor, skill: string, base: string, text: string) {
   const metadata: Record<string, unknown> = executor.dialect === 'reckon'
-    ? { reckon: { skill, cwd: fs.realpathSync(ctx.root), base } } : { skill };
+    ? { reckon: { skill, cwd: fs.realpathSync.native(ctx.root), base } } : { skill };
   return { message: { messageId: `sdlc-${crypto.randomUUID()}`, role: 'ROLE_USER', parts: [{ text }], metadata },
     configuration: { returnImmediately: true } };
 }

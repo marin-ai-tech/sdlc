@@ -90,7 +90,7 @@ describe('E30 wave 2: the brief carries the whole task contract', () => {
       expect(text).toContain(line);
     }
     expect(message.metadata.sdlc.task.id).toBe('1.2');
-    expect(message.metadata.reckon).toMatchObject({ skill: 'rescue', cwd: fs.realpathSync(p.ws) });
+    expect(message.metadata.reckon).toMatchObject({ skill: 'rescue', cwd: fs.realpathSync.native(p.ws) });
     expect(JSON.stringify(call.params)).not.toContain(TOKEN);
   }, 240000);
 });

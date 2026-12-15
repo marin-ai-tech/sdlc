@@ -57,7 +57,8 @@ describe('E30 B360: the review brief carries the text the review needs', () => {
     expect(text).toContain('`npm test` passes with both farewell cases');
     expect(text).toContain('Add farewell next to greet.');
     expect(text).toContain('### F<n> [important|nit|pre-existing]');
-    expect(call.params.message.metadata.reckon).toMatchObject({ skill: 'review', cwd: fs.realpathSync(p.root) });
+    expect(call.params.message.metadata.reckon)
+      .toMatchObject({ skill: 'review', cwd: fs.realpathSync.native(p.root) });
     // E2E run 2 (B362): Reckon serve puts the text on a command line and reads the diff itself from the base, so
     // with `dialect: reckon` the brief names the base instead of carrying the diff (R1b keeps the diff for plain).
     expect(text).toContain(`git diff ${call.params.message.metadata.reckon.base} HEAD`);

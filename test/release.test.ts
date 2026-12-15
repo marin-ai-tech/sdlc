@@ -115,7 +115,9 @@ describe('the release archive (B246)', () => {
     expect(spawnSync(process.execPath, ['scripts/release-branch.mjs', '--package-only'], { cwd: dir }).status).toBe(0);
     const packed = npm(['pack', '--silent', '--ignore-scripts'], dir);
     const tgz = path.join(dir, packed.stdout.trim().split('\n').pop()!);
-    const listed = spawnSync('tar', ['-xOf', tgz.replace(/\\/g, '/'), 'package/package.json', '--force-local'], { encoding: 'utf-8' });
+    const listed = spawnSync('tar', ['-xOzf', path.basename(tgz), 'package/package.json'],
+      { cwd: path.dirname(tgz), encoding: 'utf-8' });
+    expect(listed.status, listed.stderr).toBe(0);
     expect(JSON.parse(listed.stdout).scripts.prepare).toBeUndefined();
     const project = tempDir('sdlc-tgz-project-');
     fs.writeFileSync(path.join(project, 'package.json'), '{"name":"t","version":"1.0.0","private":true}\n');
@@ -137,8 +139,15 @@ describe('the server release build (0.39.0, E2E finding R1-N1)', () => {
   // command was a bare `npm pack`. `--pack <folder>` makes that archive the same as the CI one in one command.
   const packed = (dir: string, out: string) => spawnSync(process.execPath,
     ['scripts/release-branch.mjs', '--pack', out], { cwd: dir, encoding: 'utf-8', timeout: 600000 });
-  const manifestOf = (tgz: string) => JSON.parse(spawnSync('tar',
-    ['-xOf', tgz.replace(/\\/g, '/'), 'package/package.json', '--force-local'], { encoding: 'utf-8' }).stdout);
+  // tar runs in the archive's folder with a bare file name: GNU tar reads "C:" as a remote host, and the Windows
+  // bsdtar of the CI runner refuses --force-local (0.39.0 GitHub CI listed nothing).
+  const tar = (tgz: string, flags: string, members: string[] = []) => {
+    const run = spawnSync('tar', [flags, path.basename(tgz), ...members],
+      { cwd: path.dirname(tgz), encoding: 'utf-8' });
+    expect(run.status, run.stderr).toBe(0);
+    return run.stdout;
+  };
+  const manifestOf = (tgz: string) => JSON.parse(tar(tgz, '-xOzf', ['package/package.json']));
 
   it('R1-N1.1 --pack writes one archive without prepare, with dist, and leaves package.json as it was', () => {
     const dir = snapshot();
@@ -154,7 +163,7 @@ describe('the server release build (0.39.0, E2E finding R1-N1)', () => {
     expect(manifest.scripts.compile).toBe(pkg().scripts.compile);
     expect(manifest.version).toBe(pkg().version);
     expect(manifest.bin).toEqual(pkg().bin);
-    const list = spawnSync('tar', ['-tzf', tgz.replace(/\\/g, '/'), '--force-local'], { encoding: 'utf-8' }).stdout;
+    const list = tar(tgz, '-tzf');
     expect(list).toContain('package/dist/cli/index.js');
     expect(fs.readFileSync(path.join(dir, 'package.json'), 'utf-8')).toBe(before);
     expect(fs.readdirSync(dir).filter((name) => name.endsWith('.tgz'))).toEqual([]);

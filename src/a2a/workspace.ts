@@ -24,7 +24,7 @@ function commonDir(cwd: string): string | undefined {
   const result = git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
   if (!result.ok || result.stdout === '') return undefined;
   try {
-    return fs.realpathSync(result.stdout);
+    return fs.realpathSync.native(result.stdout);
   } catch {
     return undefined;
   }
@@ -35,15 +35,15 @@ export function resolveWorkspace(root: string, executor: Executor): Workspace {
   const declared = path.resolve(root, executor.workspace ?? '');
   let dir: string;
   try {
-    dir = fs.realpathSync(declared);
+    dir = fs.realpathSync.native(declared);
   } catch {
     return invalidWorkspace(declared, 'missing');
   }
-  if (dir === fs.realpathSync(root)) invalidWorkspace(dir, 'the project checkout itself');
+  if (dir === fs.realpathSync.native(root)) invalidWorkspace(dir, 'the project checkout itself');
   const own = commonDir(root);
   if (own === undefined || commonDir(dir) !== own) invalidWorkspace(dir, 'not a worktree of this repository');
   const top = git(dir, ['rev-parse', '--show-toplevel']);
-  if (!top.ok || fs.realpathSync(top.stdout) !== dir) invalidWorkspace(dir, 'not the top of a worktree');
+  if (!top.ok || fs.realpathSync.native(top.stdout) !== dir) invalidWorkspace(dir, 'not the top of a worktree');
   return { dir, scratch: executor.scratch ?? [] };
 }
 

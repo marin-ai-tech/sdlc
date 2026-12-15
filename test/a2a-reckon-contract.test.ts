@@ -33,7 +33,7 @@ describe('B362: the arguments sdlc sends are the ones Reckon accepts', () => {
     expect(r.code, output(r)).toBe(0);
     const [call] = await p.sent();
     const args = call.params.message.metadata.reckon;
-    expect(args).toMatchObject({ skill: 'rescue', cwd: fs.realpathSync(p.ws) });
+    expect(args).toMatchObject({ skill: 'rescue', cwd: fs.realpathSync.native(p.ws) });
     expect(Object.keys(args)).not.toContain('base');
     expect(Object.keys(args)).not.toContain('focus');
     expect(p.status()).toBe('claimed');
@@ -48,7 +48,8 @@ describe('B362: the arguments sdlc sends are the ones Reckon accepts', () => {
     const r = p.cli(['review', 'a2a', '--change', CHANGE, '--executor', 'reckon', '--wait', '60']);
     expect(r.code, output(r)).toBe(0);
     const [call] = await p.sent();
-    expect(call.params.message.metadata.reckon).toMatchObject({ skill: 'review', cwd: fs.realpathSync(p.root) });
+    expect(call.params.message.metadata.reckon)
+      .toMatchObject({ skill: 'review', cwd: fs.realpathSync.native(p.root) });
     expect(typeof call.params.message.metadata.reckon.base).toBe('string');
   }, 240000);
 });

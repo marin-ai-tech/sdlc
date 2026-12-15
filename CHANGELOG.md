@@ -45,6 +45,9 @@ All notable changes to sdlc. Versions follow [Semantic Versioning](https://semve
   `sdlc review a2a`, or the agent may report them as missing.
 - On Linux, a writer lock taken in the same moment by several processes can still fail one of them; the case runs
   in the unstable group.
+- On Windows, four processes that take the writer lock three times each can still fail one of them with
+  `writer_locked` after its 10 s wait. The lock refuses; it never lets two writers in. Each new contender is
+  checked with a PowerShell call, so the case takes 7 to 11 s even on an idle machine and fails under load.
 
 ## 0.38.0 — 2026-12-05
 

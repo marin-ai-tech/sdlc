@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const REFUSED = 2;
 
 export const WINDOWS_ONLY_FILES = [
+  'test/a2a-workspace-short-path.test.ts',
   'test/audit-verify-process-tree.test.ts',
   'test/candidate-path-short.test.ts',
   'test/local-ignore-project.test.ts',
