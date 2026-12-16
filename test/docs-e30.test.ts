@@ -42,6 +42,40 @@ describe('E30 documentation', () => {
     expect(missing('assets/guide/en/team.md', ['list_a2a_agents', 'registry:'])).toEqual([]);
   });
 
+  it('D5 the handbook has a worked example from the card to the review pass, and the guide points at it', () => {
+    // Guide articles stay within 4096 bytes (test/guide.test.ts), so the example lives in handbook section 10.8.
+    expect(read(GUIDE)).toContain('Handbook section 10.8');
+    const text = read(HANDBOOK);
+    const start = text.indexOf('### With Reckon serve and SkillForge');
+    expect(start, 'no "### With Reckon serve and SkillForge" section').toBeGreaterThan(-1);
+    const next = text.slice(start + 1).search(/\n#{2,3} /);
+    const section = text.slice(start, next === -1 ? undefined : start + 1 + next);
+    const steps = ['sdlc task executors check', '--expect-digest', 'sdlc board send', 'sdlc board sync --wait',
+      'sdlc inbox list', 'sdlc task answer', 'sdlc verify', 'sdlc review a2a'];
+    expect(steps.filter((step) => !section.includes(step))).toEqual([]);
+    const order = steps.map((step) => section.indexOf(step));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it('D6 the review parts say to commit the log and the evidence before a review pass', () => {
+    const note = /commit the log and the verification evidence before `sdlc review a2a`/i;
+    const without = [GUIDE, 'assets/guide/en/review.md'].filter((rel) => !note.test(read(rel)));
+    expect(without).toEqual([]);
+  });
+
+  it('D7 the registry parts say an agent must be active in the registry to be served', () => {
+    const note = /must be active in the (?:team )?registry/i;
+    const without = [GUIDE, 'assets/guide/en/team.md'].filter((rel) => !note.test(read(rel)));
+    expect(without).toEqual([]);
+  });
+
+  it('D8 negative: no shipped page carries a stand path or a digest from the E2E run', () => {
+    const stand = ['e2e-a2a', 'shop-ws', '1cc3be4e', 'sf-data', 'Lida', 'Petr'];
+    const found = SHIPPED.flatMap((rel) => stand.filter((value) => read(rel).includes(value))
+      .map((value) => `${rel}: ${value}`));
+    expect(found).toEqual([]);
+  });
+
   it('D4 negative: no shipped page names a token value, a private address or a bearer header value', () => {
     const found: string[] = [];
     for (const rel of SHIPPED) {

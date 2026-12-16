@@ -40,10 +40,14 @@ again: before acceptance it fails with `a2a_card_not_accepted`, after any change
 - `sdlc board send --change <id> --task 1.2 --executor reckon` claims the task and puts the workspace on the task
   branch. A workspace with changes outside `scratch` is refused (`a2a_workspace_dirty`); `--continue` keeps the files
   of this task's failed attempt.
-- `sdlc board sync` applies the agent's state. When the agent finishes, its report is saved under the change folder
-  and the workspace becomes one commit with the task trailers. Then the result check runs.
-- A forbidden path, a link or an empty result is refused (`a2a_result_refused`). A failed task releases the claim;
-  the next brief carries its reasons.
+- `sdlc board sync` applies the agent's state. With `--wait` it stops when the agent needs a person or finishes; run
+  it again after an answer. When the agent finishes, its report is saved under the change folder and the workspace
+  becomes one commit with the task trailers. Then the result check runs.
+- A forbidden path, a link or an empty result is refused (`a2a_result_refused`): the sync shows `refused`, and the
+  log record `a2a.result_refused` holds the reason. A failed task releases the claim. The next brief carries only the agent's
+  own last reasons, so tell it what to change.
+- Use A2A executors only with agents you trust: a planted `.git` and a junction swapped during landing are known
+  limits of this version. A review pass keeps the agent's text, hidden characters included.
 
 ## Questions
 
@@ -55,8 +59,16 @@ A question from the agent keeps the claim and shows in `sdlc inbox list`. A pers
 `sdlc review a2a --change <id> --executor reckon` sends the diff, spec, plan and design. Findings come back as their
 own pass section of `review.md`, always open. Text outside the format is quoted under a raw report.
 
+The agent reviews the committed tree. Commit the log and the verification evidence before `sdlc review a2a`;
+otherwise the agent reports the question, the answer or the verify run as missing.
+
 ## Agents from the team registry
 
 With `registry: <id>`, sdlc first asks the team registry. A policy that does not allow the agent refuses it
 (`a2a_registry_refused`). An agent that serves another card than the registry reviewed is refused as well
 (`a2a_registry_mismatch`). The person's accepted digest is still checked last.
+
+An agent must be active in the registry to be served. A candidate agent is not listed, and every call ends with
+`a2a_registry_unavailable` and the registry's reason. The registry's admin makes the agent active.
+
+Handbook section 10.8 walks through a real run with Reckon serve as the agent and SkillForge as the registry.

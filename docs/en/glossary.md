@@ -13,6 +13,10 @@ where you can learn how it works in a change.
 
 ## 🧭 A–D
 
+- **A2A agent:** An external agent that speaks the A2A protocol. sdlc calls it as an executor and lands its
+  result as one commit. See the [external agent example](36-a2a-agent-example.md).
+- **Agent card:** The JSON document an A2A agent serves about itself. A person accepts its exact digest before
+  sdlc calls the agent. See the [external agent example](36-a2a-agent-example.md).
 - **Approval:** A person's decision to let a gate move forward. It is tied to the approved content's digest.
   See [roles and approvals](08-roles-and-signing.md).
 - **Archive:** The step that closes a change and folds its delta specs into living specs.
@@ -21,6 +25,8 @@ where you can learn how it works in a change.
   See [traceability and audit](14-traceability.md).
 - **Board:** The task board where work is dispatched to external executors and their claims are tracked.
   See the [executor example](28-executor-swarm-example.md).
+- **Card digest:** The SHA-256 of an agent card's exact bytes. A person accepts it, and sdlc compares it on every
+  call to the agent. See the [external agent example](36-a2a-agent-example.md).
 - **Change:** The working record for one proposed piece of work, including its artifacts and gate history.
   See the [user guide](05-guide.md).
 - **Delta:** A change's proposed additions or edits to requirements before they become living specs.
@@ -95,6 +101,8 @@ where you can learn how it works in a change.
   See the [user guide](05-guide.md).
 - **Waiver:** A recorded decision to skip a gate, made by a person or by configured policy where allowed.
   See [process health](13-process-health.md).
+- **Workspace:** The folder where an A2A agent writes: a linked git worktree of the project, outside its checkout.
+  See the [external agent example](36-a2a-agent-example.md).
 
 ## Runtime extension terms
 

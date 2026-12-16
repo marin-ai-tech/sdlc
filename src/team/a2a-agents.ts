@@ -1,4 +1,5 @@
 import { McpError } from '@modelcontextprotocol/sdk/types.js';
+import { agentLine } from '../a2a/agent-text.js';
 import { listed, RegistryItemError, type RegistryCall } from './registry-client.js';
 
 /**
@@ -18,7 +19,7 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TEXT_LIMIT = 64;
 
 const text = (value: unknown): string | null =>
-  typeof value === 'string' && value !== '' ? value.slice(0, TEXT_LIMIT) : null;
+  typeof value === 'string' && value !== '' ? agentLine(value, TEXT_LIMIT) || null : null;
 
 export async function registryA2aAgents(call: RegistryCall): Promise<RegistryA2aAgent[]> {
   let answer: unknown;

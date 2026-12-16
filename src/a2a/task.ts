@@ -1,4 +1,5 @@
 import * as crypto from 'node:crypto';
+import { agentLine, hasUnsafeText } from './agent-text.js';
 import { A2A_STATES, A2A_TASK_ID, type A2aQuestion, type A2aState } from '../core/board-a2a.js';
 import { SdlcError } from '../core/errors.js';
 
@@ -57,7 +58,7 @@ function reasonsOf(value: unknown): string[] {
     const code = typeof item?.code === 'string' ? item.code : '';
     const text = typeof item?.text === 'string' ? item.text : typeof entry === 'string' ? entry : '';
     const joined = code && text ? `${code}: ${text}` : code || text;
-    return joined ? [joined.replace(/\s+/g, ' ').slice(0, REASON_LIMIT)] : [];
+    return joined ? [agentLine(joined, REASON_LIMIT)] : [];
   });
 }
 
@@ -82,7 +83,7 @@ function artifactParts(raw: Record<string, unknown>, name: string): Record<strin
 }
 
 function line(value: unknown, limit: number): string {
-  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, limit) : '';
+  return typeof value === 'string' ? agentLine(value, limit) : '';
 }
 
 /**
@@ -94,7 +95,7 @@ function questionOf(raw: Record<string, unknown>): A2aQuestion | undefined {
   const parts: unknown[] = Array.isArray(message?.parts) ? message.parts : [];
   const data = parts.map((part) => record(record(part)?.data)).find((entry) => entry?.question !== undefined);
   const plain = parts.map((part) => record(part)?.text).filter((text) => typeof text === 'string').join('\n');
-  const text = data ? line(data.question, QUESTION_LIMIT) : plain.trim().slice(0, QUESTION_LIMIT);
+  const text = data ? line(data.question, QUESTION_LIMIT) : agentLine(plain, QUESTION_LIMIT);
   if (text === '') return undefined;
   const options = Array.isArray(data?.options)
     ? data.options.slice(0, OPTIONS_MAX).map((option) => line(option, OPTION_LIMIT)).filter(Boolean) : [];
@@ -104,13 +105,23 @@ function questionOf(raw: Record<string, unknown>): A2aQuestion | undefined {
   return { key, text, options, ...(suggested !== '' ? { suggested } : {}) };
 }
 
+/**
+ * The agent's context id, sent back with every later call. It is stored and may be shown, so one with characters
+ * that cleaning would remove is refused rather than changed.
+ */
+function contextOf(raw: Record<string, unknown>): string {
+  if (typeof raw.contextId !== 'string' || raw.contextId === '') return raw.id as string;
+  if (hasUnsafeText(raw.contextId)) refused();
+  return raw.contextId.slice(0, 256);
+}
+
 /** Parse a GetTask, CancelTask or SendMessage result (`{ task }` or the task itself). */
 export function parseA2aTask(result: unknown): A2aTask {
   const outer = record(result);
   const raw = record(outer?.task) ?? outer;
   if (!raw) refused();
   if (typeof raw.id !== 'string' || !A2A_TASK_ID.test(raw.id)) refused();
-  const context = typeof raw.contextId === 'string' && raw.contextId !== '' ? raw.contextId.slice(0, 256) : raw.id;
+  const context = contextOf(raw);
   const task: A2aTask = { id: raw.id, context, state: stateOf(raw) };
   const report = artifactParts(raw, 'report').map((part) => typeof part.text === 'string' ? part.text : '').join('\n');
   if (report !== '') task.report = report;

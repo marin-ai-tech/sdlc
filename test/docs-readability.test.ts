@@ -72,6 +72,7 @@ const CONVERTED = [
   'docs/en/29-mixed-tools-example.md',
   'docs/en/30-finishing-with-executors-example.md',
   'docs/en/32-why-sdlc.md',
+  'docs/en/36-a2a-agent-example.md',
 ];
 
 const LONG_PAGE_WORDS = 800;

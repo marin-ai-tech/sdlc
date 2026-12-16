@@ -81,7 +81,8 @@ October 2026):
   AI-ready documents from the code; a person applies them.
 - **Teams and integrations** — an agent team of role agents a person accepts, a task board for external executors,
   MCP in both directions (sdlc as an MCP server for reads and the executors' board, never a person's decision; the
-  team's servers as checks, context and event receivers).
+  team's servers as checks, context and event receivers). External agents that speak A2A take tasks under the
+  same gates; their cards can come from a team registry such as SkillForge.
 
 ## Quick start
 
@@ -151,6 +152,7 @@ Choose a starting point that fits your work. The [full documentation index](docs
 - [Executor swarm and auction](docs/en/28-executor-swarm-example.md) — assign board work.
 - [One team, different agents](docs/en/29-mixed-tools-example.md) — use several supported tools.
 - [Finish with executors](docs/en/30-finishing-with-executors-example.md) — close a change and its issue.
+- [An external agent over A2A](docs/en/36-a2a-agent-example.md) — hand a task to an A2A agent.
 
 **Research and design:**
 

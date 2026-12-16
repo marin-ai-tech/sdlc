@@ -1,15 +1,18 @@
+import * as path from 'node:path';
 import { resolveA2aCard } from './registry-card.js';
 import { callA2a } from './client.js';
 import { sendParams } from './brief.js';
 import { parseA2aTask, type A2aTask } from './task.js';
 import { assertClean, prepareBranch, resolveWorkspace, type Workspace } from './workspace.js';
+import { assertBaseWithoutSubmodules } from './workspace-git.js';
 import { inProgress, type A2aBinding } from '../core/board-a2a.js';
 import { claimBoard, releaseBoard, type BoardContext } from '../core/board-service.js';
 import { readBoard, updateBoard, type Board, type BoardClaim } from '../core/board-store.js';
 import { resolveChange } from '../core/changes.js';
 import { SdlcError } from '../core/errors.js';
 import { readExecutors, type Executor } from '../core/executors.js';
-import { headCommit } from '../core/git.js';
+import { acquireWriterLock, inspectWriterLock } from '../core/writer-lock.js';
+import { git, headCommit } from '../core/git.js';
 import { appendLog } from '../core/log.js';
 import type { TaskItem } from '../core/task-contract.js';
 import type { Actor } from '../plugins/api.js';
@@ -53,10 +56,13 @@ async function assertReachable(root: string, executor: Executor): Promise<void> 
   }
 }
 
-/** One task at a time per workspace: another held claim of the executor with an A2A task in progress refuses. */
-function assertIdle(board: Board, executor: string, except?: string): void {
-  const busy = board.claims.find((claim) => claim.executor === executor && claim.state === 'held'
-    && claim.id !== except && inProgress(claim.a2a));
+/**
+ * One task at a time per workspace: another held claim with an A2A task in progress refuses when it is the same
+ * executor or when its task was bound to the same workspace folder.
+ */
+function assertIdle(board: Board, executor: string, workspace: string, except?: string): void {
+  const busy = board.claims.find((claim) => claim.state === 'held' && claim.id !== except && inProgress(claim.a2a)
+    && (claim.executor === executor || claim.a2a?.workspace === workspace));
   if (busy) throw new SdlcError('a2a_workspace_busy', { key: 'error.a2a_workspace_busy', params: { task: busy.item } });
 }
 
@@ -71,7 +77,7 @@ function bind(ctx: BoardContext, claimId: string, binding: A2aBinding): void {
     const claim = board.claims.find((entry) => entry.id === claimId && entry.state === 'held');
     if (claim === undefined) throw new SdlcError('claim_unknown', { key: 'error.there_is_no_live_claim_x',
       params: { claim: claimId } });
-    assertIdle(board, claim.executor, claimId);
+    assertIdle(board, claim.executor, binding.workspace, claimId);
     claim.a2a = binding;
   });
 }
@@ -81,6 +87,7 @@ async function dispatchClaimed(ctx: BoardContext, executor: Executor, workspace:
   const ref = resolveChange(ctx.paths, claim.change);
   const base = item.base.commit ?? headCommit(ctx.root) ?? '';
   const skill = executor.skill ?? 'agent';
+  assertBaseWithoutSubmodules(workspace, base);
   prepareBranch(workspace, item.result.branch, base);
   item.result.trailers['SDLC-Agent'] = `a2a:${executor.id}/${skill}`;
   const params = sendParams({ ref, item, skill, dialect: executor.dialect ?? 'plain', workspace: workspace.dir,
@@ -101,9 +108,57 @@ export async function sendTask(ctx: BoardContext, opts: SendOptions, actor: Acto
   await assertReachable(ctx.root, executor);
   const workspace = resolveWorkspace(ctx.root, executor);
   const change = resolveChange(ctx.paths, opts.change).id;
+  const lock = takeSendLock(workspace);
+  try {
+    return await sendLocked(ctx, opts, actor, executor, workspace, change);
+  } finally {
+    lock.release();
+  }
+}
+
+/**
+ * The workspace's send lock in its admin dir, held without waiting; a send that cannot take it is refused with
+ * `a2a_workspace_busy` before anything is claimed or switched.
+ */
+function takeSendLock(workspace: Workspace): { release: () => void } {
+  const file = path.join(workspace.gitDir, 'sdlc-a2a-send.lock');
+  try {
+    return acquireWriterLock(file, 0);
+  } catch (error) {
+    if (!heldByAnother(error, file)) throw error;
+    throw new SdlcError('a2a_workspace_busy', { key: 'error.a2a_workspace_busy', params: { task: workspace.dir } });
+  }
+}
+
+/**
+ * Whether the send lock was refused because another process holds it: a `writer_locked` refusal whose lock owner is
+ * live, unknown or still partial. Any other failure (a dead owner, a permission error) is not "busy" and is
+ * reported as it is.
+ */
+function heldByAnother(error: unknown, file: string): boolean {
+  if (!(error instanceof SdlcError) || error.code !== 'writer_locked') return false;
+  const state = inspectWriterLock(file).state;
+  return state === 'live' || state === 'unknown' || state === 'partial';
+}
+
+/**
+ * The base the claim will record (`headCommit` of the project, as `exportItems` computes it), refused before
+ * anything is claimed when its tree holds a submodule. An unborn HEAD has no tree and is left to the claim.
+ */
+function assertSendBase(root: string, workspace: Workspace): void {
+  const base = headCommit(root);
+  if (base === undefined) return;
+  const tree = git(root, ['rev-parse', '--verify', '--quiet', `${base}^{tree}`]);
+  if (!tree.ok) return;
+  assertBaseWithoutSubmodules(workspace, base);
+}
+
+async function sendLocked(ctx: BoardContext, opts: SendOptions, actor: Actor, executor: Executor,
+  workspace: Workspace, change: string): Promise<SendResult> {
   const before = readBoard(ctx.root);
-  assertIdle(before, executor.id);
+  assertIdle(before, executor.id, workspace.dir);
   assertClean(workspace, opts.continue ? { change, task: opts.task } : undefined);
+  assertSendBase(ctx.root, workspace);
   const reasons = previousReasons(before, `${change}#${opts.task}`);
   const { claim, item } = await claimBoard(ctx,
     { change, task: opts.task, executor: executor.id, agent: 'a2a', lease: opts.lease }, actor);

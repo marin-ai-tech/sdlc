@@ -97,5 +97,8 @@ export function listFilesRecursive(dir: string): string[] {
 /** True when `child` is `parent` or lies inside it (lexically). */
 export function isWithin(parent: string, child: string): boolean {
   const rel = path.relative(path.resolve(parent), path.resolve(child));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  if (rel === '') return true;
+  if (path.isAbsolute(rel) || rel === '..') return false;
+  if (rel.startsWith(`..${path.sep}`)) return false;
+  return !(process.platform === 'win32' && rel.startsWith('../'));
 }

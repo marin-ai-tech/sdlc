@@ -6,7 +6,7 @@ The team shares one process across the tools.
 
 ## On this page
 
-In this module, you can follow seven short lessons:
+In this module, you can follow eight short lessons:
 
 - [Lesson 10.1 — Six tools, one process](#lesson-10-1)
 - [Lesson 10.2 — What the hooks hold in each tool](#lesson-10-2)
@@ -15,6 +15,7 @@ In this module, you can follow seven short lessons:
 - [Lesson 10.5 — One MCP registry](#lesson-10-5)
 - [Lesson 10.6 — A mixed team](#lesson-10-6)
 - [Lesson 10.7 — Handing off a task](#lesson-10-7)
+- [Lesson 10.8 — An A2A agent as an executor](#lesson-10-8)
 
 The task flow has a human review after an executor returns work:
 
@@ -604,8 +605,8 @@ executors:
     name: Team A board        # optional display name
     max_risk: medium          # low | medium | high   (required)
     kinds: [feature, bugfix]  # optional; absent = any kind
-    capabilities: [typescript]# optional free labels
-    token_sha256: <64 hex>    # optional; written by `sdlc task executors token`, never the token itself
+    capabilities: [typescript] # optional free labels
+    # token_sha256: <64 hex>  # optional; written by `sdlc task executors token`, never the token itself
 ```
 
 `sdlc task executors [--json]` shows the registry (empty list without one; in JSON each entry also has `hasToken`).
@@ -773,6 +774,72 @@ appear open without writing a board or log entry, and a broken board file produc
 - Run `sdlc task check-result` on a branch with a missing trailer, then on a good one.
 - `sdlc board list`, a claim and a heartbeat, then `board submit` on the returned branch.
 
+<a id="lesson-10-8"></a>
+## Lesson 10.8 — An A2A agent as an executor            (video: ~7 min)
+
+**Role:** Ethan (tech lead), Megan (product owner), Paul (code owner)   **Project:** billing-api   **You need:**
+Lesson 10.7, a change whose plan is approved, an agent that speaks A2A
+
+**Goal.** Ethan hands one task to an external agent that speaks the A2A protocol. Unlike the executors of Lesson
+10.7, the agent does not come to the board: sdlc calls it, follows it and lands its result as one commit. The gates
+and Paul's review still decide the change.
+
+### Steps
+
+1. A person registers the agent in `openspec/executors.yaml` with `type: a2a`. The entry names the card address
+   (`card:`) or an agent of the team registry (`registry:`), the token variable and the workspace. The workspace is a
+   linked worktree of the repository, made with `git worktree add` outside the project checkout. The agent runs on
+   the same machine and is allowed to write to the workspace.
+2. Ethan reads the card at its address, checks it and accepts its digest:
+
+   ```bash
+   sdlc task executors check reckon --json
+   sdlc task executors accept reckon --expect-digest sha256:<digest>
+   ```
+
+3. Ethan sets the token variable in his terminal and sends the task:
+
+   ```bash
+   sdlc board send --change refund-limits --task 1.2 --executor reckon
+   sdlc board sync --wait 1800
+   ```
+
+4. The agent asks a question. The sync stops and prints `INPUT_REQUIRED  waiting`. `sdlc inbox list` shows the
+   question as one plain line, and Megan answers:
+
+   ```bash
+   sdlc task answer --change refund-limits --task 1.2 --text "A calendar month"
+   ```
+
+5. Ethan runs `sdlc board sync --wait 1800` again. It prints `COMPLETED  landed`. The task branch holds one commit
+   with the task trailers, and `sdlc task check-result` ran on it.
+6. Ethan merges the branch, runs `sdlc verify`, commits the evidence and asks for a review pass with
+   `sdlc review a2a --change refund-limits --executor reckon`. Paul approves the review.
+
+### Check yourself
+
+- `sdlc task executors check reckon --json` shows `"accepted": true`.
+- The task branch has exactly one commit from the agent.
+- The agent's findings in `review.md` are all `Status: open` until Paul settles them.
+
+### Pitfalls
+
+- Use A2A executors only with agents you trust: the safety model of this version has known limits (see the
+  worked example, section 36.9).
+- A changed card stops every call with `a2a_card_changed` until a person accepts it again.
+- Leftover files in the workspace refuse the next send with `a2a_workspace_dirty`; sdlc never cleans it.
+- A workspace whose `.git` was replaced is refused, and so is its result.
+- A project with submodules cannot use A2A executors: its workspace is refused with `a2a_workspace_invalid`.
+- An agent cannot accept a card or answer a question: it gets `agent_cannot_accept_card` or `agent_cannot_answer`.
+- The agent's review findings keep its own text; read `review.md` in a viewer that shows hidden characters.
+
+### On screen (for the video)
+
+- The card in `check --json`, then `accept` with the digest.
+- `board send`, then `board sync --wait` stopping at `INPUT_REQUIRED  waiting`.
+- The question in `inbox list`, Megan's answer, a second `board sync` with `COMPLETED  landed`, and the commit in
+  `git log`.
+
 ## Terms
 
 The [glossary](../glossary.md) explains an [executor](../glossary.md), a [board](../glossary.md)
@@ -781,4 +848,5 @@ and a [gate](../glossary.md).
 ## See also
 
 - [Handbook chapter 10](../handbook/10-multi-agent.md) — read the same material as a chapter.
+- [An external agent over A2A](../36-a2a-agent-example.md) — follow one A2A task in a worked example.
 - [Integrations](../10-integrations.md) — see how MCP connects the project to other tools.

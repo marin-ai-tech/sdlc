@@ -14,10 +14,13 @@ export interface GitResult {
 export interface GitOptions {
   /** Environment of the git process; the current environment when omitted. */
   env?: NodeJS.ProcessEnv;
+  /** Bytes or text written to git's standard input (e.g. `hash-object --stdin`). */
+  input?: string | Buffer;
 }
 
 export function git(cwd: string, args: string[], options: GitOptions = {}): GitResult {
-  const result = spawnSync('git', args, { cwd, env: options.env, encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnSync('git', args, { cwd, env: options.env, input: options.input,
+    encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 });
   return {
     ok: result.status === 0,
     stdout: (result.stdout ?? '').trim(),

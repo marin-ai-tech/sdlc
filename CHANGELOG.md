@@ -2,6 +2,49 @@
 
 All notable changes to sdlc. Versions follow [Semantic Versioning](https://semver.org/); while the major version is 0, a minor version may change behavior.
 
+## 0.39.1 — 2026-12-16
+
+### Security
+- sdlc runs git for an A2A agent's workspace from the project's own repository: it finds the workspace as a linked
+  worktree registered in the project's git dir, never through the workspace's `.git`, and pins every call (no
+  fsmonitor, no hooks, no submodule recursion, no inherited `GIT_*`). In 0.39.0 an agent that wrote only its
+  workspace could replace that `.git` so that the person's `sdlc board sync` ran a command, or point it at the
+  project's git dir so that the next `sdlc board send` switched the person's checkout. A result lands only from the
+  workspace bound at send, checked again before landing.
+- An A2A result is built without `git add`: git only lists the changes, and sdlc reads each changed file itself and
+  writes it as a blob. A nested repository, a symbolic link, a file that is not a regular file or a file name with
+  characters that cleaning would remove refuses the send or the result.
+- Text from an A2A agent, its card and the team registry reaches people as one plain line: control, format,
+  direction, default-ignorable and unassigned characters become spaces in questions, options, verdict reasons,
+  error messages and file names. A card whose version or skill id holds such a character, or whose version is longer
+  than 128 characters, is refused with `a2a_card_invalid`; an agent context id with one is refused.
+- One task at a time per workspace folder: a second send while the first is being sent is `a2a_workspace_busy`, and
+  two executors on one folder, or one workspace inside another, are `executors_invalid`.
+
+### Known limits
+- A2A executors are unavailable in projects with submodules: the workspace is refused with `a2a_workspace_invalid`.
+- `git status` on the workspace still follows a `.git` that the agent planted in a folder replacing a tracked file;
+  on Windows that can be a network connection to a host the agent chose. A directory the agent swaps for a junction
+  or symbolic link while the result is read can bring a file from outside the workspace into the result commit, when
+  the agent runs as another user. On POSIX the result's file mode ignores `core.fileMode`, a file name that is not
+  valid UTF-8 is left out, and a FIFO swapped in during landing can stall it. Until a later release reads the
+  workspace without git, use A2A executors only with agents you trust.
+- Filters and line-ending settings from your own git config apply to agent files as the agent's `.gitattributes`
+  selects them.
+- A repository whose file list exceeds 64 MiB is refused.
+
+### Changed
+- `sdlc guide executors` has a worked example from a real run: Reckon serve as the executor, SkillForge as the team
+  registry, from the card check to the review pass. The guide says to commit the log and the verification evidence
+  before `sdlc review a2a`, because the agent reviews the committed tree, and that an agent must be active in the
+  registry to be served.
+- The documentation has a worked example of an external A2A agent taking one task, from the workspace and the card
+  to the review, with the refusals a team meets and the safety model. The SkillForge page explains what the
+  registry adds for A2A agents and the order of checks, and the course has a lesson on A2A executors.
+- The handbook and the guide describe `sdlc board sync --wait` as it works: it stops when the agent needs a person
+  or finishes, and the next brief carries only the agent's own reasons. A review pass keeps the agent's text,
+  hidden characters included. The `executors.yaml` examples of the handbook and the course parse as written.
+
 ## 0.39.0 — 2026-12-14
 
 ### Added

@@ -24,7 +24,7 @@ Pick the part of the process you need today.
 - [Integrations and MCP](10-integrations.md) — connect checks, context and events.
 - [MCP use cases](11-mcp-use-cases.md) — see who can connect and what they can do.
 - [Agent team](12-agent-team.md) — create and accept role agents.
-- [sdlc and SkillForge](35-sdlc-and-skillforge.md) — keep the team's roles, skills and rules in a registry.
+- [sdlc and SkillForge](35-sdlc-and-skillforge.md) — keep the team's roles, skills, rules and A2A agents in a registry.
 - [Process health](13-process-health.md) — spot friction and plan improvements.
 - [Traceability and audit](14-traceability.md) — follow requirements and decisions.
 
@@ -54,6 +54,7 @@ Follow a complete run when a topic guide is too narrow.
 - [Executors and an auction](28-executor-swarm-example.md) — distribute board tasks.
 - [A team with different agents](29-mixed-tools-example.md) — share one process.
 - [Finishing with executors](30-finishing-with-executors-example.md) — close the change and issue.
+- [An external agent over A2A](36-a2a-agent-example.md) — hand a task to an A2A agent and land its result.
 
 ## 🧭 Research and design
 

@@ -1,8 +1,9 @@
 import * as crypto from 'node:crypto';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { CHANGE_KINDS, RISK_LEVELS, type ChangeKind, type RiskLevel } from './change-state.js';
 import { SdlcError } from './errors.js';
-import { readText, writeTextAtomic } from './fs-utils.js';
+import { isWithin, readText, writeTextAtomic } from './fs-utils.js';
 import { parse, parseDocument } from 'yaml';
 
 /**
@@ -164,6 +165,41 @@ function a2aFields(raw: Record<string, unknown>, file: string, field: (key: stri
   };
 }
 
+/** The resolved workspace folder of an a2a executor: its real path when it exists, else the absolute path. */
+function workspaceKey(root: string, workspace: string): string {
+  const resolved = path.resolve(root, workspace);
+  try {
+    return fs.realpathSync.native(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
+/**
+ * 0.39.1: two a2a executors on one workspace folder, or with one workspace inside the other, are
+ * `executors_invalid`, naming both ids.
+ */
+function assertDistinctWorkspaces(root: string, registry: Map<string, Executor>): void {
+  const owners: Array<{ key: string; id: string }> = [];
+  for (const executor of registry.values()) {
+    if (executor.type !== 'a2a' || executor.workspace === undefined) continue;
+    const key = workspaceKey(root, executor.workspace);
+    for (const other of owners) {
+      const field = `executors.${executor.id}.workspace`;
+      if (other.key === key) {
+        const detail = `${other.id} and ${executor.id} declare the same workspace ${executor.workspace}`;
+        invalid(EXECUTORS_PATH, field, detail);
+      }
+      if (isWithin(other.key, key) || isWithin(key, other.key)) {
+        const detail = `${other.id} and ${executor.id} declare workspaces where one is inside the other: `
+          + `${other.key} and ${key}`;
+        invalid(EXECUTORS_PATH, field, detail);
+      }
+    }
+    owners.push({ key, id: executor.id });
+  }
+}
+
 /** Record a person's exact card acceptance while retaining registry comments and ordering. */
 export function acceptExecutorCard(root: string, id: string, digest: string): void {
   const file = path.join(root, EXECUTORS_PATH);
@@ -199,6 +235,7 @@ export function readExecutors(root: string): Map<string, Executor> | undefined {
   for (const [id, value] of Object.entries(table as Record<string, unknown>)) {
     registry.set(id, executorOf(id, value, EXECUTORS_PATH));
   }
+  assertDistinctWorkspaces(root, registry);
   return registry;
 }
 

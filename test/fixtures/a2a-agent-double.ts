@@ -25,12 +25,14 @@ export type State = 'SUBMITTED' | 'WORKING' | 'INPUT_REQUIRED' | 'COMPLETED' | '
 
 export interface Script {
   states: State[];
-  writes?: Record<string, string>;
+  writes?: Record<string, string | null>;
   report?: string;
   verdict?: Record<string, unknown>;
   question?: { question: string; options?: string[]; suggested?: string | null; questionId?: string | null };
   /** E2E run 2 (B362): the next SendMessage that starts a task is answered with this JSON-RPC error. */
   refuse?: { code: number; message: string };
+  /** 0.39.1: the SendMessage that starts the task is answered this many milliseconds after it arrives. */
+  delayMs?: number;
 }
 
 export interface Call {
@@ -85,7 +87,10 @@ function land(task) {
   for (const [rel, text] of Object.entries(task.script.writes || {})) {
     const file = path.join(cwd, rel);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, text);
+    // 0.39.1: an agent may replace a file git marks hidden on Windows (a worktree's .git), which a plain write refuses.
+    fs.rmSync(file, { force: true });
+    // 0.39.1 round 2: null deletes the file, so a result can remove what the base had.
+    if (text !== null) fs.writeFileSync(file, text);
   }
 }
 const ARG_KEYS = new Set(['skill', 'cwd', 'until', 'untilAll', 'method', 'tier', 'model', 'effort', 'readOnly',
@@ -135,7 +140,7 @@ function rpc(method, params) {
       script: pending, step: 0, message: params.message };
     tasks.set(task.id, task);
     if (blocking(params)) return { hold: true };
-    return { task: view(task) };
+    return { task: view(task), delay: pending.delayMs || 0 };
   }
   const task = tasks.get(params && params.id);
   if (!task) return { error: { code: -32001, message: 'Task not found' } };
@@ -167,10 +172,14 @@ const server = http.createServer((req, res) => {
     calls.push({ method: message.method, params: message.params, authorized: !!req.headers.authorization });
     const out = rpc(message.method, message.params);
     if (out && out.hold) return;
+    const delay = out && out.delay ? out.delay : 0;
+    if (out && out.delay !== undefined) delete out.delay;
     const answer = out && out.error ? { jsonrpc: '2.0', id: message.id, error: out.error }
       : { jsonrpc: '2.0', id: message.id, result: out };
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(answer));
+    setTimeout(() => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(answer));
+    }, delay);
   });
 });
 server.listen(0, '127.0.0.1', () => {

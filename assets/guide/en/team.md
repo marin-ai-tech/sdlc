@@ -37,7 +37,7 @@ scripts install only after `team accept --skill`; `sdlc team check` shows every 
 
 ## What sdlc adds to every role
 
-The generated subagent gets two blocks the role does not need to know: **where to write** (the artifacts of its
+The generated subagent gets two blocks: **where to write** (the artifacts of its
 stages) and **this project** (its checks, protected paths, people and documents). They follow the project: change a
 check and the next `sdlc update` updates the roles.
 
@@ -60,7 +60,8 @@ tools, and skills started without the command, keep the step that names the skil
 
 ## A2A agents
 
-`sdlc team sync` lists the registry's A2A agents (`list_a2a_agents`); use one with `registry:` in `executors.yaml`.
+`sdlc team sync` lists the registry's A2A agents (`list_a2a_agents`); one must be active in the registry to be
+served. Use it with `registry:` in `executors.yaml`.
 
 ## Protection
 

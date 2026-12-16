@@ -1,5 +1,7 @@
 import * as path from 'node:path';
 import { commitResult, ResultRefused } from './commit.js';
+import { SdlcError } from '../core/errors.js';
+import { resolveWorkspace, type Workspace } from './workspace.js';
 import { boundedEvidence, type A2aTask } from './task.js';
 import type { A2aBinding } from '../core/board-a2a.js';
 import { releaseBoard, submitBoard, type BoardContext } from '../core/board-service.js';
@@ -39,13 +41,29 @@ async function refuse(ctx: BoardContext, claim: BoardClaim, binding: A2aBinding,
   return 'refused';
 }
 
-function commitInput(ctx: BoardContext, ref: ChangeRef, claim: BoardClaim, binding: A2aBinding) {
-  const executor = readExecutors(ctx.root)?.get(claim.executor);
+/**
+ * The workspace resolved again from executors.yaml, or undefined when it fails the checks or is not the folder the
+ * task was bound to at send, so a result never lands from a workspace the agent or a later edit changed.
+ */
+function boundWorkspace(ctx: BoardContext, claim: BoardClaim, binding: A2aBinding): Workspace | string {
+  try {
+    const executor = readExecutors(ctx.root)?.get(claim.executor);
+    if (executor === undefined) return 'the workspace changed';
+    const workspace = resolveWorkspace(ctx.root, executor);
+    if (workspace.dir === binding.workspace) return workspace;
+    return 'the workspace changed';
+  } catch (error) {
+    if (error instanceof SdlcError) return `the workspace changed: ${error.code}: ${error.message}`;
+    return 'the workspace changed';
+  }
+}
+
+function commitInput(ctx: BoardContext, ref: ChangeRef, claim: BoardClaim, binding: A2aBinding, workspace: Workspace) {
   const prefix = git(ctx.root, ['rev-parse', '--show-prefix']).stdout;
   const state = readChangeState(ref.dir);
   const text = changeTasks(ref).find((task) => task.id === claim.task)?.text ?? `Task ${claim.task}`;
   return {
-    workspace: { dir: binding.workspace, scratch: executor?.scratch ?? [] },
+    workspace,
     prefix, base: binding.base, branch: binding.branch,
     forbidden: forbiddenPaths(ctx.root, ctx.config, state.tests_locked === true),
     subject: text,
@@ -59,10 +77,16 @@ export async function landResult(ctx: BoardContext, claim: BoardClaim, binding: 
   actor: Actor): Promise<'landed' | 'refused'> {
   const ref = resolveChange(ctx.paths, claim.change);
   saveEvidence(ref, task);
+  const bound = boundWorkspace(ctx, claim, binding);
+  if (typeof bound === 'string') return refuse(ctx, claim, binding, bound, actor);
+  const workspace = bound;
   let sha: string;
   try {
-    sha = commitResult(commitInput(ctx, ref, claim, binding)).sha;
+    sha = commitResult(commitInput(ctx, ref, claim, binding, workspace)).sha;
   } catch (error) {
+    if (error instanceof SdlcError && error.code === 'a2a_workspace_invalid') {
+      return refuse(ctx, claim, binding, `${error.code}: ${error.message}`, actor);
+    }
     if (!(error instanceof ResultRefused)) throw error;
     return refuse(ctx, claim, binding, `${error.reason}${error.paths.length ? `: ${error.paths.join(', ')}` : ''}`,
       actor);

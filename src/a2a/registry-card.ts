@@ -3,6 +3,7 @@ import { SdlcError } from '../core/errors.js';
 import type { Executor } from '../core/executors.js';
 import { projectPaths } from '../core/project.js';
 import { RegistryItemError, registryServer, withRegistry } from '../team/registry-client.js';
+import { agentLine } from './agent-text.js';
 import { fetchA2aCard, type A2aCard } from './card.js';
 
 /**
@@ -25,7 +26,7 @@ interface RegistryAgent {
 
 function unavailable(id: string, detail: string): never {
   throw new SdlcError('a2a_registry_unavailable',
-    { key: 'error.a2a_registry_unavailable', params: { agent: id, detail: detail.slice(0, REASON_LIMIT) } });
+    { key: 'error.a2a_registry_unavailable', params: { agent: id, detail: agentLine(detail, REASON_LIMIT) } });
 }
 
 function parseAgent(id: string, answer: unknown): RegistryAgent {
@@ -39,7 +40,7 @@ function parseAgent(id: string, answer: unknown): RegistryAgent {
     digest: raw.card_digest as string,
     allowed: policy.allowed as boolean,
     reasons: reasons.filter((reason): reason is string => typeof reason === 'string')
-      .slice(0, REASONS_MAX).map((reason) => reason.replace(/\s+/g, ' ').slice(0, REASON_LIMIT)),
+      .slice(0, REASONS_MAX).map((reason) => agentLine(reason, REASON_LIMIT)),
   };
 }
 
@@ -51,7 +52,7 @@ async function registryAgent(root: string, id: string): Promise<RegistryAgent> {
   } catch (error) {
     if (error instanceof SdlcError && error.code === 'a2a_registry_unavailable') throw error;
     const detail = error instanceof RegistryItemError || error instanceof Error ? error.message : String(error);
-    return unavailable(id, detail.split('\n')[0]);
+    return unavailable(id, agentLine(detail, REASON_LIMIT));
   }
 }
 

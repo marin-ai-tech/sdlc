@@ -23,6 +23,9 @@ can focus on intent and risk.
 `review.md`. Its findings are always open; text outside the finding format is quoted under
 `Raw report (not parsed)`. The pass moves no gate.
 
+The agent reviews the committed tree. Commit the log and the verification evidence before `sdlc review a2a`;
+otherwise the agent reports them as missing.
+
 ## What the person does
 
 - `sdlc review suggest --change <id>` proposes who should review: code owners of the changed files first, never an

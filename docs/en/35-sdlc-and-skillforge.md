@@ -14,8 +14,9 @@ checked on the same project with probes, not with a second full change.
 - [What lands where](#354-what-lands-where)
 - [A change from intent to archive](#355-a-change-from-intent-to-archive)
 - [What goes back to SkillForge](#356-what-goes-back-to-skillforge)
-- [Limits](#357-limits)
-- [Checklist](#358-checklist)
+- [A2A agents from the registry](#357-a2a-agents-from-the-registry)
+- [Limits](#358-limits)
+- [Checklist](#359-checklist)
 - [See also](#-see-also)
 
 ## 35.1. Who does what
@@ -177,7 +178,87 @@ agents to their registry source through the marker line. For a role accepted bef
 keeps a draft with the marker and names the `sdlc team accept` command that records it. Codex role agents are TOML
 files and carry no marker, so SkillForge cannot tie them to their source.
 
-## 35.7. Limits
+## 35.7. A2A agents from the registry
+
+Besides roles, skills and rules, SkillForge keeps the team's A2A agents. An A2A agent is a running service that sdlc
+calls to do a task, as in the [external agent example](36-a2a-agent-example.md). SkillForge does not run the agent
+and installs nothing. It gives the team one reviewed list of agents and a policy that says which ones may be used.
+
+### What SkillForge adds
+
+| Without a registry | With SkillForge |
+|---|---|
+| Each project writes the card address into `executors.yaml` | Projects name the agent: `registry: reckon` |
+| Nobody else checks the card before a project uses it | SkillForge fetches the card itself, and a reviewer promotes it from candidate to active |
+| Each project decides alone which hosts are fine | An admin sets one A2A policy of allowed card and interface origins |
+| A new agent version reaches projects unnoticed until `a2a_card_changed` | A changed card is a new version that goes through review again |
+| Projects cannot see which agents the team has | `sdlc team sync` lists the active agents with the policy verdict |
+
+### Put an agent into the registry
+
+The agent's owner or a contributor registers it. SkillForge fetches the card from the address once, checks it
+against the A2A policy and publishes a candidate:
+
+```bash
+skillforge a2a register reckon --card-url http://localhost:7710/.well-known/agent-card.json
+```
+
+SkillForge must reach that address. Reckon serve listens only on the local machine, so here SkillForge runs on the
+same machine as the agent. A reviewer reads the card on its Overview page and promotes the candidate to active.
+Only an active agent is served to sdlc. The token is never stored in SkillForge: the agent's owner issues it to
+the team.
+
+### Use it from sdlc
+
+The plugin `sdlc-registry` answers `list_a2a_agents` and `get_a2a_agent` on the same `/mcp` endpoint as the roles.
+With `team.registry` set as in [35.2](#352-connect-skillforge-as-the-team-registry), the executor names the agent:
+
+```yaml
+# openspec/executors.yaml
+executors:
+  reckon:
+    type: a2a
+    registry: reckon               # instead of card:
+    token_env: RECKON_A2A_TOKEN
+    workspace: ../billing-ws
+    max_risk: medium
+    skill: rescue
+    review_skill: review
+    dialect: reckon
+    scratch: [.reckon]
+```
+
+`sdlc team sync` shows the registry's agents with their verdict. Then a person accepts the card in the project, the
+same way as with a card address:
+
+```bash
+sdlc task executors check reckon --json
+sdlc task executors accept reckon --expect-digest sha256:<the digest that check printed>
+```
+
+### The order of checks
+
+Every `board send`, `board sync` and `review a2a` with `registry:` runs these checks in this order:
+
+1. sdlc asks SkillForge with `get_a2a_agent`. An agent that is not active, or a registry that does not answer, stops
+   the call with `a2a_registry_unavailable`.
+2. A policy verdict that does not allow the agent stops it with `a2a_registry_refused` and the registry's reasons.
+3. sdlc fetches the card itself. A card whose digest differs from the one SkillForge reviewed is refused with
+   `a2a_registry_mismatch`.
+4. The digest a person accepted in this project is checked last. A version that SkillForge already reviewed still
+   waits for that person, with `a2a_card_changed`.
+
+The registry can stop an agent everywhere at once, by policy or by taking it out of active. It cannot approve an agent
+for a project: the person's `accept --expect-digest` stays the last word.
+
+### Limits of the registry path
+
+- `check` and `accept` show the card's digest but not the address it came from. Before accepting, compare the
+  agent's address on its SkillForge Overview with the one you expect.
+- `sdlc doctor` reports the card of an executor with `registry:` as invalid. Trust `sdlc task executors check`.
+- When SkillForge is down, executors with `registry:` stop. Executors with `card:` do not depend on it.
+
+## 35.8. Limits
 
 - On OpenCode a role's skills reach a subagent only as a line in its text. Since sdlc 0.32.1 the stage command, such
   as `/sdlc-build`, prints the texts of the stage's skills itself, up to 48 KiB. A stage started in plain words
@@ -191,7 +272,7 @@ files and carry no marker, so SkillForge cannot tie them to their source.
   commands without asking, and the plugin still checks the writes that matter.
 - Free hosted models can stop answering. Keep each step small so that a retry costs little.
 
-## 35.8. Checklist
+## 35.9. Checklist
 
 1. The plugin `sdlc-registry` is on, and `sdlc team check` lists the skills you expect.
 2. `team.registry` and `events` name servers the agents do not see, so `opencode.json` has no registry entry.
@@ -199,6 +280,7 @@ files and carry no marker, so SkillForge cannot tie them to their source.
 4. A person accepted every role and every skill with scripts, and ran `skillforge sync --type rule` for each tool.
 5. `sdlc doctor` names no rule in the team rules block.
 6. Each gate has a different person where `roles.yaml` says so.
+7. Every A2A agent the team uses is active in SkillForge, and a person accepted its card in sdlc.
 
 ## 📚 See also
 
@@ -206,3 +288,4 @@ files and carry no marker, so SkillForge cannot tie them to their source.
 - [Integrations and MCP](10-integrations.md) — servers, events and the `agents` setting.
 - [AI-ready project](07-ai-ready-project.md) — `AGENTS.md` and the rules block.
 - [A team with different agents](29-mixed-tools-example.md) — one process across tools.
+- [An external agent over A2A](36-a2a-agent-example.md) — one task from the send to the review.

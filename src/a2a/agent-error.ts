@@ -1,3 +1,4 @@
+import { agentLine } from './agent-text.js';
 import { SdlcError } from '../core/errors.js';
 
 /**
@@ -8,13 +9,23 @@ import { SdlcError } from '../core/errors.js';
  */
 
 export const MESSAGE_LIMIT = 300;
-// C0 and C1 controls and the two Unicode line separators (built from code points, not source text).
-const CONTROL = new RegExp(`[\\x00-\\x1f\\x7f-\\x9f${String.fromCharCode(0x2028, 0x2029)}]+`, 'g');
 
+function redact(text: string, token: string): string {
+  return token.length > 0 ? text.split(token).join('[token]') : text;
+}
+
+/**
+ * One plain line of at most MESSAGE_LIMIT whole characters, with an ellipsis when it was cut. The token is redacted
+ * in the raw text and again after cleaning. A message that still holds the token once whitespace is removed (the
+ * agent split it with characters cleaning turns into spaces) is not shown at all.
+ */
 function clean(text: string, token: string): string {
-  const redacted = token.length > 0 ? text.split(token).join('[token]') : text;
-  const flat = redacted.replace(CONTROL, ' ').replace(/ {2,}/g, ' ').trim();
-  return flat.length > MESSAGE_LIMIT ? `${flat.slice(0, MESSAGE_LIMIT)}…` : flat;
+  const shown = redact(agentLine(redact(text, token), Number.MAX_SAFE_INTEGER), token);
+  if (token.length > 0 && shown.replace(/\s+/g, '').includes(token)) {
+    return '[message hidden: it held the token]';
+  }
+  const chars = [...shown];
+  return chars.length > MESSAGE_LIMIT ? `${chars.slice(0, MESSAGE_LIMIT).join('')}…` : chars.join('');
 }
 
 /** The refusal for a JSON-RPC `error` member; a malformed one stays the plain invalid-answer refusal. */
