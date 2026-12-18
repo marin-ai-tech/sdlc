@@ -10,7 +10,7 @@ export const RESERVED = new Set(('adopt config roles ci team backlog defer layou
   + 'release-control tests verify judge review task board mcp context inbox report dashboard log license doctor '
   + 'health plugin plugins trace timeline hook openspec core sdlc setup change summary statusline events triage '
   + 'release approvals instructions validate archive audit changelog answer '
-  + 'deferred executor exploration harness question a2a').split(' '));
+  + 'deferred executor exploration harness question a2a mandate').split(' '));
 
 export function pluginName(value: unknown): string {
   const name = text(value, 'plugin name');

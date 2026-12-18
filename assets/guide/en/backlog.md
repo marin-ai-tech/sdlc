@@ -20,12 +20,37 @@ sdlc backlog edit B3 --outcome "…"
 ```
 
 - The agent may add and refine items and start the next one.
+- An epic can carry a source with `--source-type` and `--source-ref`, like `sdlc backlog add`; adding a
+  second open epic with the same source is refused with `duplicate_epic` and names the first.
 - **Order and removal are a person's decisions**: `sdlc backlog move B3 --top`, `sdlc backlog drop B3 --note "…"`. The
   agent proposes them and gives the command.
 - Archiving the change closes its item; an item that depended on it becomes ready.
 - Dropping the change with `sdlc drop <change> --note "why"` returns its linked item to open.
 - An archived change id cannot be reused by `sdlc new` or `sdlc backlog start`.
 - With no active change, `sdlc next` proposes the next ready item.
+
+## Mandates
+
+A person can hand a bounded part of ordering and removal to one named agent ahead of time:
+
+```bash
+sdlc mandate grant --agent coordinator --decision move --decision drop --epic E5 --count 10 --expires 7d
+sdlc mandate list
+sdlc mandate revoke M1 --note "epic replanned"
+```
+
+- Only a person grants and revokes; with `openspec/roles.yaml`, only a product-owner.
+- The decisions are `move` and `drop`, nothing else. The count is 1 to 100; the expiry is required, 30 days at most.
+- The grant prints a token once; sdlc keeps only its digest. Give it as `SDLC_MANDATE_TOKEN` to the one agent
+  command that uses it, not to a whole session: every process that session starts would inherit it. sdlc removes it
+  from the environment of the processes it starts itself, such as verify checks and the judge.
+- The note on a revoke is optional.
+- The named agent (its `SDLC_AGENT`, or the name sdlc records for it, such as `claude-code`) runs
+  `sdlc mandate move B7 --after B3` or `sdlc mandate drop B8 --note "…"`.
+  Each use needs an open item of a covered epic and spends one of the count.
+- The log record of each use names the mandate, the person who granted it and the agent.
+- A revoked, spent or expired mandate stops at once and stays in `sdlc mandate list` with its state.
+- `sdlc backlog move` and `sdlc backlog drop` stay a person's commands, with or without a mandate.
 
 ## Remembering epic size
 

@@ -230,6 +230,27 @@ These controls make approval and role changes accountable. Branch protection and
 - **Does not protect**: a person with write access who disables the checks in CI, or a compromised signing key. Protect
   the default branch and require the CI check that runs `sdlc approvals verify --mode required`.
 
+### Mandates: the one bounded exception
+
+An agent never approves. One narrow exception exists for backlog order: a person may grant a mandate with
+`sdlc mandate grant`. With `roles.yaml`, only a product-owner may grant or revoke one. A mandate names one agent, the
+decisions `move` and/or `drop`, its epics, a count of 1 to 100 and an expiry of at most 30 days. The named agent then
+runs `sdlc mandate move` or `sdlc mandate drop` with the token the grant printed once.
+
+- Each use is logged with the mandate id, the person who granted it and the agent.
+- No mandate lets an agent approve, reject, waive, unlock tests, set a track or the license, answer a question,
+  apply a configuration or grant a mandate. `sdlc backlog move` and `sdlc backlog drop` stay a person's commands.
+- The store `openspec/mandates.yaml` is sdlc state: the hook refuses an agent's write to it.
+- Set the token in the environment of the one agent command that uses it, not on its command line (a command line
+  can reach plugin hooks and shell history) and not for a whole session (its sub-agents would inherit it).
+- sdlc takes the token out of its own environment when it starts, so the processes it starts (verify checks, the
+  judge, MCP runs) never see it.
+- An unreadable `openspec/mandates.yaml` refuses every grant, revoke, list and use, like an invalid one.
+- **Limits**: a process that reads the agent's environment can use the token within the same bounds. The store is not
+  signed: it is as strong as the executor registry. With `enforcement.mode: off` an agent can write the store, as it
+  can write approvals. A revocation holds in the checkout where it was made: reverting the commit that holds it
+  brings the mandate back. Revoke a mandate as soon as it is no longer needed.
+
 ## 📚 Terms
 
 The [glossary](glossary.md) explains approval, gate, digest and rework.

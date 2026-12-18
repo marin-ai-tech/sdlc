@@ -91,7 +91,7 @@ export function writerLockFindings(root: string, cli: string): DoctorCheck[] {
   const storage = storageFindings(root);
   if (storage) return storage;
   const base = path.join(root, 'openspec/.sdlc');
-  const checks = ['board', 'log'].flatMap(name => finding(root, path.join(base, `${name}.lock`), name, cli));
+  const checks = ['board', 'log', 'mandates'].flatMap(name => finding(root, path.join(base, `${name}.lock`), name, cli));
   checks.push(...spoolFindings(root));
   try { checks.push(...pluginFindings(root, cli)); }
   catch { checks.push({ check: 'plugin storage', status: 'warn', code: 'plugin_store',

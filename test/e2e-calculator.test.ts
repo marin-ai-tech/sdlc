@@ -102,9 +102,11 @@ describe('demo: a team builds a calculator with sdlc (every command)', { timeout
     git(root, ['config', 'user.email', PEOPLE[actor].email]);
   };
   /** Runs one command as an actor and records it. `expect` = expected exit code (default 0). */
-  const step = (id: string, section: string, actor: Actor, args: string[], note: string, opts: { expect?: number; input?: string } = {}) => {
+  const step = (id: string, section: string, actor: Actor, args: string[], note: string,
+    opts: { expect?: number; input?: string; env?: NodeJS.ProcessEnv } = {}) => {
     as(actor);
-    const r = runCli(args, root, { ...env, ...(actor === 'agent' ? { CLAUDECODE: '1' } : {}) }, opts.input);
+    const actorEnv = actor === 'agent' ? { CLAUDECODE: '1' } : {};
+    const r = runCli(args, root, { ...env, ...actorEnv, ...opts.env }, opts.input);
     const output = `${r.stdout}${r.stderr ? `\n${r.stderr}` : ''}`.trim().split('\n').slice(0, 40).join('\n');
     steps.push({ id, section, actor, command: `sdlc ${args.join(' ')}`, exit: r.code, output, note });
     expect(r.code, `${id}: ${output}`).toBe(opts.expect ?? 0);
@@ -231,6 +233,19 @@ describe('demo: a team builds a calculator with sdlc (every command)', { timeout
     step('add-b4', 'backlog', 'agent', ['backlog', 'add', 'Scientific notation'], 'An unrefined idea: no outcome yet.');
     step('edit-b4', 'backlog', 'agent', ['backlog', 'edit', 'B4', '--outcome', 'large results in scientific notation', '--accept', '120000 * 1000 shows 1.2e+8'], 'The agent refines the idea; an edit never changes its place.');
     step('drop', 'backlog', 'alice', ['backlog', 'drop', 'B4', '--note', 'Not for the till'], 'Alice drops it.');
+    // B382: Alice lets a named agent tidy E1 within bounds; the token goes to that agent alone.
+    step('add-b5', 'backlog', 'agent', ['backlog', 'add', 'Roman numerals', '--epic', 'E1'], 'Another raw idea.');
+    const granted = step('mandate-grant', 'backlog', 'alice', ['mandate', 'grant', '--agent', 'till-coordinator',
+      '--decision', 'move', '--decision', 'drop', '--epic', 'E1', '--count', '2', '--expires', '7d', '--json'],
+    'Alice grants the coordinator agent two moves or drops in E1 for a week; the token is shown once.');
+    const coordinator = { SDLC_AGENT: 'till-coordinator', SDLC_MANDATE_TOKEN: granted.json().token as string };
+    step('mandate-move', 'backlog', 'agent', ['mandate', 'move', 'B2', '--after', 'B3'],
+      'The coordinator keeps percent after memory, under its mandate.', { env: coordinator });
+    step('mandate-drop', 'backlog', 'agent', ['mandate', 'drop', 'B5', '--note', 'Not for the till either'],
+      'The coordinator drops the raw idea; the log names the agent and the mandate.', { env: coordinator });
+    step('mandate-list', 'backlog', 'bob', ['mandate', 'list'], 'The mandate is spent: no uses left.');
+    step('mandate-revoke', 'backlog', 'alice', ['mandate', 'revoke', 'M1', '--note', 'Backlog tidy done'],
+      'Alice ends the mandate.');
     step('list', 'backlog', 'bob', ['backlog', 'list'], 'The backlog with readiness and the epic bar.');
     step('backlog-next', 'backlog', 'bob', ['backlog', 'next'], 'The first ready item.');
     step('next-empty', 'backlog', 'agent', ['next'], 'No active change: next proposes the backlog item.');

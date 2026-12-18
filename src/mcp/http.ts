@@ -2,6 +2,7 @@ import * as crypto from 'node:crypto';
 import * as http from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { readExecutors, type Executor } from '../core/executors.js';
+import { digestMatches, tokenDigest } from '../core/tokens.js';
 import { SdlcError } from '../core/errors.js';
 import { harnessVersion } from '../core/version.js';
 import { resolveProjects, type Caller, type ServedProject } from './projects.js';
@@ -63,17 +64,6 @@ export function tokenMatches(provided: string, expected: string): boolean {
   const b = Buffer.from(expected);
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
-}
-
-/** The SHA-256 of a presented token: executor tokens are only ever compared as digests. */
-function tokenDigest(token: string): Buffer {
-  return crypto.createHash('sha256').update(token, 'utf8').digest();
-}
-
-/** Constant-time compare of the presented digest with a stored `token_sha256`; unequal lengths never match. */
-function digestMatches(presented: Buffer, storedHex: string): boolean {
-  const stored = Buffer.from(storedHex, 'hex');
-  return stored.length === presented.length && crypto.timingSafeEqual(presented, stored);
 }
 
 /** The executors whose `token_sha256` the served project knows now, read at request time: revocation is immediate. */

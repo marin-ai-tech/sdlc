@@ -46,6 +46,7 @@ Hard rule. `.sdlc.yaml`, `openspec/roles.yaml`, the shared log, the local hook d
 `openspec/.sdlc/hook-log.jsonl`, the inbox, the team record, the backlog,
 `openspec/.sdlc/board.json` and its lock `openspec/.sdlc/board.lock` are records only the CLI writes.
 Only a person edits the executor registry `openspec/executors.yaml`.
+The mandate store `openspec/mandates.yaml` and its lock change only through `sdlc mandate`.
 **Do:** use `sdlc approve` (a person), `sdlc backlog add|edit` or `sdlc verify` for their records.
 Have a person edit the registry; change board state through `sdlc board`.
 Reads with stderr redirected to `/dev/null`, `nul` or `$null`, or with a descriptor duplicated or closed, remain reads.
@@ -86,8 +87,10 @@ reason; a person checks `sdlc plugins inspect <name>` and `sdlc doctor`, and see
 ## separation-of-duties
 
 Hard rule. The command records a person's decision (`sdlc approve`, `sdlc reject`, `sdlc waive`, `sdlc rework`,
-`sdlc takeover`, `sdlc track set`, `sdlc backlog move`, `sdlc uninstall`…). **Do:** give the person the exact command
-for their own terminal — not a `!` command in the agent chat.
+`sdlc takeover`, `sdlc track set`, `sdlc backlog move`, `sdlc mandate grant`, `sdlc uninstall`…). **Do:** give the
+person the exact command for their own terminal — not a `!` command in the agent chat. An agent named in an active
+mandate moves and drops items of its epics with `sdlc mandate move` and `sdlc mandate drop` (see
+`sdlc guide backlog`).
 
 ## living-specs
 

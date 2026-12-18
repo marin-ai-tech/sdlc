@@ -445,6 +445,10 @@ close that link when the change is archived.
 - With `roles.yaml`, `sdlc backlog move` and `drop` need the `product-owner` role. Without the file any
   person may run them, as before; an agent never may. At Northwind only Megan holds `product-owner`; anyone else is
   refused with `missing_role`, and the message names who may.
+- To hand part of the ordering to an agent, Megan grants a mandate in her own terminal:
+  `sdlc mandate grant --agent <name> --decision move --epic E1 --count 5 --expires 7d`. The agent, holding the token
+  the grant printed once, then runs `sdlc mandate move` on open items of `E1`, at most five times, for a week. Each
+  use is logged with Megan as the granter. `sdlc mandate revoke M1` ends it; see `sdlc guide backlog`.
 - `sdlc backlog done B<n> --note "…"` marks an item done without a change. Use it for work that was finished another
   way, and say how in the note.
 - Denial in this lesson: `sdlc guide denials#separation-of-duties`.

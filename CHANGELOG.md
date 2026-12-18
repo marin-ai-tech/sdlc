@@ -2,6 +2,47 @@
 
 All notable changes to sdlc. Versions follow [Semantic Versioning](https://semver.org/); while the major version is 0, a minor version may change behavior.
 
+## 0.40.0 — 2026-12-18
+
+### Added
+- `sdlc backlog epic add` takes `--source-type` and `--source-ref`, like `sdlc backlog add`. Adding a second open
+  epic with the same source is refused with `duplicate_epic` and names the epic that exists, so a caller that lost
+  the answer can repeat the call without creating a second epic. `sdlc backlog list --json` shows `source` on each
+  epic that has one. A source reference is trimmed and NFC-normalized for epics and items, so a retry with spaces
+  or another Unicode form finds what the first call made.
+- Backlog mandates. A person grants one named agent a bounded right to reorder and drop backlog items:
+  `sdlc mandate grant --agent <name> --decision move --decision drop --epic E5 --count 10 --expires 7d`. The
+  decisions are only `move` and `drop`; the count is 1 to 100 and the expiry at most 30 days. With `roles.yaml` only a
+  product-owner grants or revokes. The grant prints a token once and stores only its SHA-256.
+- The named agent, with the token in `SDLC_MANDATE_TOKEN`, runs `sdlc mandate move` and `sdlc mandate drop` on open
+  items of the covered epics. Each use spends one count and is logged with the mandate id, the person who granted it
+  and the agent. `sdlc mandate list` shows every mandate with its state; `sdlc mandate revoke` (with an optional
+  `--note`) ends one at once.
+- The sdlc CLI takes `SDLC_MANDATE_TOKEN` out of its own environment when it starts, so verify checks, the judge
+  and MCP runs never see the token. Give it to the agent's mandate commands only, never to a whole session.
+- `sdlc backlog move` and `sdlc backlog drop` stay a person's commands, and no mandate opens approvals, test
+  unlocks, tracks, answers, configuration or the license. `openspec/mandates.yaml` is sdlc state: the hook refuses an
+  agent's write to it.
+
+### Known limits
+- The token lives in the agent's process environment; a process that can read it can use the mandate within its
+  bounds. An agent working through a shell can pass it only before the one command, so the token is in its
+  transcript. `sdlc hook` keeps the environment it was given. The store is not signed, and with
+  `enforcement.mode: off` an agent can write it.
+- A move or drop that was written but could not be read back keeps its use spent and leaves no log record.
+- A store that cannot be read right now, for example one another process holds open, is refused with the advice for
+  a broken store, which says to restore it from git. Keep the file instead: an older copy brings back revocations
+  not yet committed. On Windows such a process blocks a revoke until it lets go.
+- A project reached through a link from another git repository cannot grant, revoke or use a mandate
+  (`local_ignore`).
+- Git commands the hook allows, such as a stash, can bring back a spent count, as they can a revocation.
+- A revocation is a change to a tracked file: reverting the commit that holds it brings the mandate back.
+- The backlog takes no lock, so a person's backlog command at the same moment as a mandated use is not ordered with it.
+- Two uses at the same moment: the one that waits too long for the lock is refused with `writer_locked`, not
+  `mandate_spent`; neither spends a use it did not make.
+- A hand-written code block left open in `openspec/backlog.md` can hide the items after it once a move or drop
+  rewrites the file; the use stays counted. An item with a status sdlc does not know counts as open.
+
 ## 0.39.1 — 2026-12-16
 
 ### Security

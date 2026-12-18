@@ -40,15 +40,15 @@ export const STATE_FILE_WRITE =
     '\\.sdlc\\.yaml|\\.sdlc\\/(?:hook-)?log\\.jsonl|\\.sdlc\\/log-spool(?:\\/|\\b)|' +
     '\\.sdlc\\/log\\.lock|\\.sdlc\\/team\\.json|' +
     '\\.sdlc\\/board\\.(?:json|lock)|\\.sdlc\\/(?:inbox|plugins)(?:\\/|\\b)|' +
-    'openspec\\/(?:roles\\.yaml|executors\\.yaml|backlog\\.md)', 'i',
+    'openspec\\/(?:roles\\.yaml|executors\\.yaml|mandates\\.yaml|backlog\\.md)|\\.sdlc\\/mandates\\.lock', 'i',
   );
 export const STATE_FILE = new RegExp(
   '(^|/)\\.sdlc\\.yaml$|^openspec/\\.sdlc/(?:hook-)?log\\.jsonl$|' +
-    '^openspec/\\.sdlc/(?:log\\.lock|team\\.json|board\\.json|board\\.lock)$' +
-    '|^openspec/\\.sdlc/(?:log|board)\\.lock\\.writers(?:/.*)?$' +
+    '^openspec/\\.sdlc/(?:log\\.lock|team\\.json|board\\.json|board\\.lock|mandates\\.lock)$' +
+    '|^openspec/\\.sdlc/(?:log|board|mandates)\\.lock\\.writers(?:/.*)?$' +
     '|^openspec/\\.sdlc/plugins(?:/.*)?$|^openspec/\\.sdlc/log-spool(?:/.*)?$' +
     '|^openspec/\\.sdlc/inbox/[^/]+$' +
-    '|^openspec/(?:roles\\.yaml|executors\\.yaml|backlog\\.md)$',
+    '|^openspec/(?:roles\\.yaml|executors\\.yaml|mandates\\.yaml|backlog\\.md)$',
   'i'
 );
 /** The backlog's order and removal are a person's decision; agents change the file through `sdlc backlog`. */

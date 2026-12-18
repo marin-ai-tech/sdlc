@@ -26,6 +26,10 @@ export function parseLogEntry(value: unknown): LogEntry | undefined {
     return undefined;
   }
   if (raw.waitingFor !== undefined && !stringList(raw.waitingFor)) return undefined;
+  if (raw.mandate !== undefined) {
+    const mandate = recordObject(raw.mandate);
+    if (!mandate || !stringFields(mandate, ['id', 'grantedBy'])) return undefined;
+  }
   if (raw.summary !== undefined && !validSummary(raw.summary)) return undefined;
   if (raw.plugin !== undefined) {
     const plugin = recordObject(raw.plugin);

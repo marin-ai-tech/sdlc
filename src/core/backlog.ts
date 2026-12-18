@@ -286,7 +286,13 @@ export function addBacklogItem(
   return itemOrThrow(readBacklog(root), id);
 }
 
-/** Adds an epic section (next free `E<n>`) before Unassigned. */
+/** An epic is open when it has no items, or at least one item that is neither done nor dropped. */
+function epicIsOpen(backlog: Backlog, epicId: string): boolean {
+  const items = backlog.items.filter((item) => item.epic === epicId);
+  return items.length === 0 || items.some((item) => item.status !== 'done' && item.status !== 'dropped');
+}
+
+/** Adds an epic section (next free `E<n>`) before Unassigned. Error: `duplicate_epic` (open epic, same source). */
 export function addEpic(
   root: string,
   input: { title: string; goal?: string; source?: string; granularity?: string },
@@ -300,6 +306,15 @@ export function addEpic(
   }
   const granularity = parseEpicGranularity(input.granularity);
   const backlog = readBacklog(root);
+  const duplicate = input.source
+    ? backlog.epics.find((epic) => epic.source === input.source && epicIsOpen(backlog, epic.id))
+    : undefined;
+  if (duplicate) {
+    throw new SdlcError('duplicate_epic', {
+      key: 'error.duplicate_epic_source_x',
+      params: { id: duplicate.id, source: duplicate.source ?? '' },
+    });
+  }
   const id = historicalId(
     root,
     'E',

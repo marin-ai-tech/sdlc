@@ -13,6 +13,8 @@ export const DECISION_ROLES = {
   'team accept': 'maintainer',
   'backlog move': 'product-owner',
   'backlog drop': 'product-owner',
+  'mandate grant': 'product-owner',
+  'mandate revoke': 'product-owner',
 } as const;
 
 export type RoleDecision = keyof typeof DECISION_ROLES;

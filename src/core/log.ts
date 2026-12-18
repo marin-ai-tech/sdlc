@@ -53,6 +53,8 @@ export interface LogEntry {
   version?: string;
   /** A2A task id of an `a2a.*` entry (E30 wave 2). */
   a2aTask?: string;
+  /** The mandate a `backlog.moved` / `backlog.dropped` entry was made under (B382). */
+  mandate?: { id: string; grantedBy: string };
   /** A2A task state of an `a2a.task_state` entry. */
   state?: string;
   /** The agent's own cost estimate in USD of an `a2a.result_landed` entry; null when it gave none. */
@@ -96,6 +98,7 @@ function logEntry(config: Pick<SdlcConfig, 'license'>, input: LogInput, stamp: H
     ...(input.state ? { state: input.state } : {}),
     ...(input.cost !== undefined ? { cost: input.cost } : {}),
     ...(input.plugin ? { plugin: input.plugin } : {}),
+    ...(input.mandate ? { mandate: input.mandate } : {}),
     sdlc: stamp.version, license: stamp.license,
   };
 }

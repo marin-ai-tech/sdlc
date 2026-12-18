@@ -22,6 +22,12 @@ const EXAMPLES: Record<string, string> = {
   'track set': 'sdlc track set lite --change docs-only',
   'backlog move': 'sdlc backlog move B2 --top',
   'backlog drop': 'sdlc backlog drop B2 --note "No longer needed"',
+  'mandate grant': 'sdlc mandate grant --agent agent-space-coordinator --decision move --decision drop --epic E5'
+    + ' --count 10 --expires 7d',
+  'mandate revoke': 'sdlc mandate revoke M1 --note "No longer needed"',
+  'mandate list': 'sdlc mandate list --json',
+  'mandate move': 'sdlc mandate move B2 --epic E9',
+  'mandate drop': 'sdlc mandate drop B2 --note "No longer needed"',
   'backlog link': 'sdlc backlog link B2 --change add-export',
   drop: 'sdlc drop add-export --note "Created by mistake"',
   'license set': 'sdlc license set community',

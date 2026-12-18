@@ -474,6 +474,7 @@ Claude Code spelling; in Cursor, OpenCode, Qwen Code and GigaCode use `/sdlc-<na
 | `sdlc reject <gate> --change <id> --note "…"` **(person)** | |
 | `sdlc rework intent --change <id> --reason <r> --note "…"` **(person)** | |
 | `sdlc backlog move B<n> --top`, `sdlc backlog drop B<n> --note "…"` **(person)** | |
+| `sdlc mandate grant --agent <name> --decision move --epic E<n> --count <n> --expires 7d`, `sdlc mandate revoke M<n>` **(person)** | |
 
 ### Ethan — tech lead and architect
 
@@ -708,7 +709,7 @@ artifacts exist; `sdlc approve spec` also refuses missing deltas.
 
 | Command | Who | What it does |
 |---|---|---|
-| `sdlc backlog epic add "<title>" [--goal "…"] [--granularity package\|feature\|small]` | anyone | add an epic (`E<n>`); the granularity is the size of the items it splits into |
+| `sdlc backlog epic add "<title>" [--goal "…"] [--granularity package\|feature\|small] [--source-type <type> --source-ref <ref>]` | anyone | add an epic (`E<n>`); the granularity is the size of the items it splits into; a second open epic with the same source is refused |
 | `sdlc backlog epic edit E<n> [--granularity package\|feature\|small]` | anyone | change the title, the goal or the granularity of an epic |
 | `sdlc backlog add "<title>"` | anyone | add a backlog item (`B<n>`) |
 | `sdlc backlog edit B<n>` | anyone | refine an item: title, outcome, acceptance criteria, dependencies, kind, risk |
@@ -718,6 +719,10 @@ artifacts exist; `sdlc approve spec` also refuses missing deltas.
 | `sdlc backlog link B<n> --change <id>` | anyone | link an existing change to a backlog item |
 | `sdlc backlog move B<n> --top` | a person | reorder an item (with `roles.yaml`, the product owner) |
 | `sdlc backlog drop B<n> --note "…"` | a person | drop an item (with `roles.yaml`, the product owner) |
+| `sdlc mandate grant --agent <name> --decision move --epic E<n> --count <n> --expires 7d` | a person | let one agent move or drop items of these epics (with `roles.yaml`, the product owner) |
+| `sdlc mandate revoke M<n>` | a person | end a mandate at once |
+| `sdlc mandate list` | anyone | list mandates with their count left and state |
+| `sdlc mandate move B<n> --top`, `sdlc mandate drop B<n> --note "…"` | the named agent | use a mandate, with `SDLC_MANDATE_TOKEN` |
 | `sdlc backlog done B<n>` | anyone | mark an item done |
 | `sdlc backlog import [--issues]` | anyone | import open issues into the backlog (`--issues`: GitHub issues through `issues:`) |
 | `sdlc defer add "<title>" --why "…"` | anyone | record deferred work (`D<n>`) |

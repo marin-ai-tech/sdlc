@@ -10,8 +10,8 @@ import { REPO_ROOT } from './helpers.js';
 // `review` joined with `review.round` (B226, 2026-11-16); it was already reserved as a command name.
 // `a2a` joined with the A2A board events (E30 wave 2, 2026-12-13): a plugin must not forge a2a.result_landed.
 const coreEvents = ['a2a', 'adopt', 'backlog', 'change', 'config', 'deferred', 'executor', 'exploration',
-  'gate', 'harness', 'health', 'hook', 'layout', 'license', 'question', 'review', 'summary', 'task', 'tests', 'track',
-  'verify'];
+  'gate', 'harness', 'health', 'hook', 'layout', 'license', 'mandate', 'question', 'review', 'summary', 'task', 'tests',
+  'track', 'verify'];
 const Ajv = createRequire(import.meta.url)('ajv/dist/2020');
 const schema = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'schemas/contracts/plugin-manifest.schema.json'), 'utf8'));
 const validManifest = new Ajv({ strict: false }).compile(schema);
@@ -35,6 +35,8 @@ describe('Reserves actual core event producer namespaces', () => {
       `${entry.source.split(':')[0]}|${entry.call}|${entry.expression}`).sort()).toEqual([
       'src/cli/context.ts|appendHistory|event', 'src/cli/context.ts|appendLog|event',
       'src/commands/backlog.ts|appendLog|event', 'src/commands/setup.ts|appendLog|event',
+      // B382 audit: reportUse passes only 'backlog.moved' and 'backlog.dropped' (its two callers).
+      'src/commands/mandate.ts|appendLog|event',
       'src/core/init-layout.ts|appendLog|event',
     ].sort());
   });

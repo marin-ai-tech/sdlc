@@ -3,7 +3,9 @@ export const HUMAN_COMMANDS = [
   'plugins accept', 'plugins revoke', 'plugins recover',
   'approve', 'reject', 'rework', 'waive', 'drop', 'tests unlock', 'track set',
   'config apply', 'config dismiss',
-  'backlog move', 'backlog drop', 'license set', 'roles migrate', 'takeover', 'release-control',
+  'backlog move', 'backlog drop', 'license set',
+  // Granting or revoking a mandate for an agent is a person's decision (B382).
+  'mandate grant', 'mandate revoke', 'roles migrate', 'takeover', 'release-control',
   // Removing the harness switches the guard off: a person's decision (B41).
   'uninstall',
   // What a role of the agent team says is a person's decision (B72).

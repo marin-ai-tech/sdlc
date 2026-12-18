@@ -95,6 +95,7 @@ These files hold project configuration, change records and generated state.
 | `openspec/.sdlc/log-spool/` | **CLI only** | log records that could not take a busy writer lock; the next writer appends them; kept out of Git; the hook refuses agent writes |
 | `openspec/.sdlc/plugins/` | **CLI only** | runtime plugin registry, acceptance records, per-plugin stores, receipts and pending events ([plugins](33-plugins.md)) |
 | `openspec/.sdlc/board.json`, `openspec/executors.yaml`, `openspec/.sdlc/team.json` | **CLI only** (the registry: a person) | the task board, the executor registry and the agent team record |
+| `openspec/mandates.yaml`, `openspec/.sdlc/mandates.lock` | **CLI only** (`sdlc mandate`) | backlog mandates a person granted to named agents, with token digests and counts left, and their writer lock |
 | `docs/context/<name>.md` | people; `sdlc context pull` for `context.sources` | context packs with a header (owner, source, updated, fresh_days, stages); in git and reviewed like any file |
 | `.git/sdlc/outbox/` | **CLI only** | events waiting for delivery, never committed; also the comment and the close of a linked GitHub issue |
 | `REVIEW.md` | team | review policy (created once) |
@@ -226,6 +227,8 @@ Mechanics:
   `CODEX_CI=1`/`CODEX_SESSION_ID`, `QWEN_CODE=1`/`QWEN_CODE_SESSION_ID`; `src/core/agent-env.ts`). Hooks also stop the
   agent from calling the commands in `HUMAN_COMMANDS` and from editing `.sdlc.yaml`, `openspec/roles.yaml` and the
   project log `openspec/.sdlc/log.jsonl`. Backlog priority and dropping an item are human product decisions.
+  The one bounded exception is a mandate (see "Mandates" under CLI commands): a person grants it ahead of time, and
+  the named agent moves or drops open items of its epics with `sdlc mandate move|drop`, never with `backlog move|drop`.
 - **Separation of duties: people.** Without `openspec/roles.yaml`, `roles.<role>: [emails]` in sdlc.yaml limits the set
   of approvers, and without a list any person with a git identity can approve (convenient for small teams). With the
   file (`src/core/roles.ts`), the git email names a person, the gate needs one of that person's roles, and
@@ -573,7 +576,8 @@ and hook denials. It includes:
 
 - `approve`, `reject`, `rework`, `waive`, `drop`, `tests unlock`, `track set`;
 - `config apply`, `config dismiss`, `board recover`, `plugins accept`, `plugins revoke`, `plugins recover`;
-- `backlog move`, `backlog drop`, `license set`, `roles migrate`, `takeover`, `release-control`;
+- `backlog move`, `backlog drop`, `mandate grant`, `mandate revoke`, `license set`, `roles migrate`, `takeover`,
+  `release-control`;
 - `uninstall`, `team accept`, `answer`, `ci init`, `task executors token`.
 
 ## 4.7. CLI commands
@@ -589,7 +593,7 @@ The commands include:
   `tests lock|unlock`, `verify [--list|--check]`, `review context|check|suggest`, `validate`, `archive`.
 - Reporting and policy: `audit`, `log`, `layout check|scaffold|adapt|convert`, `report`, `dashboard`, `license [set]`,
   `doctor`, `hook`, `plugin build`, `ci init`, `team sync|list|check|accept`, `answer`, `rework`, `takeover`,
-  `release-control`.
+  `release-control`, `mandate grant|revoke|list|move|drop`.
 - Integrations: `mcp serve [--http]|check`, `inbox list|done`, `events list|flush|summary`, `triage intake`,
   `context pull`, `task executors [token]|export|check-result`,
   `board list|dispatch|claim|heartbeat|release|submit|reopen`, `judge --gate <g>`.
@@ -665,6 +669,29 @@ most `max_risk`, the kind in `kinds` when given; export and check-result share i
  `missing_agent`, `unknown_executor` or `executor_not_allowed`; each check logs `task.result_checked`.
  Being a state file (`STATE_FILES`, the
 `policy-shell` regexes, the `hook.executorsIntegrity` deny reason), the registry is off-limits to agents.
+
+**Mandates.** `openspec/mandates.yaml` (`src/core/mandates.ts`) holds the backlog mandates a person granted. Each
+mandate records:
+
+- one agent and its epics;
+- the decisions `move` and/or `drop`;
+- a count of 1 to 100 and the count left;
+- an expiry at most 30 days ahead;
+- the SHA-256 of a token that `mandate grant` prints once (`src/core/tokens.ts`, shared with the executor and MCP
+  HTTP tokens).
+
+The store is parsed at the boundary. Only a missing store is empty; an unreadable or invalid one refuses every use
+with `mandates_invalid`, and `writeMandates` parses its own output before writing. `grant` and
+`revoke` are in `HUMAN_COMMANDS` and need a product-owner with `roles.yaml`. `mandate move` and `mandate drop`
+(`src/commands/mandate.ts`) refuse a person. `src/core/mandate-token.ts` takes `SDLC_MANDATE_TOKEN` when the CLI
+starts (`run()` in `src/cli/index.ts`) and deletes it from `process.env`, so no process sdlc starts inherits it.
+For an agent the commands take `openspec/.sdlc/mandates.lock` (in the local git exclude, inspected by doctor) and
+match the agent name and the taken token in constant time. They check the state, the decision, the count, the epic
+and that the item is open. They spend one count before the backlog change. A change that fails gives it back only
+when `openspec/backlog.md` is byte-identical to its state before, so a change written before a later step failed
+stays counted. Then they log `backlog.moved` or `backlog.dropped` with `mandate: { id, grantedBy }`.
+The fallback agent name `agent` never matches. The backlog itself takes no lock: a person's `backlog` command at the
+same moment is not ordered with a mandated use, so an item started in between can still be dropped.
 
 Market state and request receipts are parsed with other `board.json` fields at the boundary.
 `board-market.ts` settles elapsed auctions during locked board commands and logs one award or expiry.

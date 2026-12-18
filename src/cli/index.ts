@@ -36,6 +36,8 @@ import {
   backlogAdd, backlogClose, backlogEdit, backlogEpicAdd, backlogEpicEdit, backlogList, backlogMove, backlogNext,
   backlogStart,
 } from '../commands/backlog.js';
+import { mandateDrop, mandateGrant, mandateList, mandateMove, mandateRevoke } from '../commands/mandate.js';
+import { takeMandateToken } from '../core/mandate-token.js';
 import { backlogImportIssues } from '../commands/backlog-import.js';
 import { rolesCheck, rolesMigrate, rolesWho } from '../commands/roles.js';
 import { ciInitCommand } from '../commands/ci.js';
@@ -170,6 +172,8 @@ export function buildProgram(): Command {
   epic.command('add <title>').description(cmdDesc('cmd.backlog.epic.add'))
     .option('--goal <text>', 'goal of the epic')
     .option('--granularity <size>', 'owner-chosen size: package | feature | small')
+    .option('--source-type <type>', 'origin type')
+    .option('--source-ref <ref>', 'origin reference')
     .option('--json', 'output JSON')
     .action((title, opts) => backlogEpicAdd(title, opts));
   epic.command('edit <E-id>').description(cmdDesc('cmd.backlog.epic.edit'))
@@ -243,6 +247,34 @@ export function buildProgram(): Command {
     .option('--issues', 'import open GitHub issues')
     .option('--json', 'output JSON')
     .action((opts) => backlogImportIssues(opts));
+  const collect = (value: string, previous: string[]) => [...previous, value];
+  const mandate = program.command('mandate').description(cmdDesc('cmd.mandate'));
+  mandate.command('grant').description(cmdDesc('cmd.mandate.grant'))
+    .option('--agent <name>', 'the agent the mandate names')
+    .option('--decision <move|drop>', 'a decision the mandate allows (repeatable)', collect, [] as string[])
+    .option('--epic <E-id>', 'an epic the mandate covers (repeatable)', collect, [] as string[])
+    .option('--count <n>', 'how many moves and drops the mandate allows, 1 to 100')
+    .option('--expires <when>', '24h, 7d or an ISO time, at most 30 days ahead')
+    .option('--json', 'output JSON')
+    .action((opts) => mandateGrant(opts));
+  mandate.command('revoke <M-id>').description(cmdDesc('cmd.mandate.revoke'))
+    .option('--note <text>', 'reason for revoking')
+    .option('--json', 'output JSON')
+    .action((id, opts) => mandateRevoke(id, opts));
+  mandate.command('list').description(cmdDesc('cmd.mandate.list'))
+    .option('--json', 'output JSON')
+    .action((opts) => mandateList(opts));
+  mandate.command('move <B-id>').description(cmdDesc('cmd.mandate.move'))
+    .option('--top', 'move to the top')
+    .option('--before <B-id>', 'place before this item')
+    .option('--after <B-id>', 'place after this item')
+    .option('--epic <E-id>', 'move into this epic')
+    .option('--json', 'output JSON')
+    .action((id, opts) => mandateMove(id, opts));
+  mandate.command('drop <B-id>').description(cmdDesc('cmd.mandate.drop'))
+    .option('--note <text>', 'reason for dropping')
+    .option('--json', 'output JSON')
+    .action((id, opts) => mandateDrop(id, opts));
   const defer = program.command('defer').description(cmdDesc('cmd.defer'));
   defer.command('add <title>').description(cmdDesc('cmd.defer.add'))
     .option('--why <text>', 'reason for deferring')
@@ -852,6 +884,7 @@ async function deliverAfter(command: Command): Promise<void> {
 }
 
 export async function run(argv: string[]): Promise<void> {
+  takeMandateToken();
   const masked = maskNoteArguments(argv);
   recordInvocation(argv.slice(2));
   applyLocale(peekLocaleFlag(argv));

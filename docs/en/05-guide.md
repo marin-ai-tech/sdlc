@@ -356,7 +356,7 @@ Use these commands to manage the backlog:
 
 | Command | What it does |
 |---|---|
-| `sdlc backlog epic add <title> [--goal] [--granularity package\|feature\|small]` | Add an epic, with the owner's chosen size. |
+| `sdlc backlog epic add <title> [--goal] [--granularity package\|feature\|small] [--source-type --source-ref]` | Add an epic, with the owner's chosen size and its source. |
 | `sdlc backlog epic edit <E-id> [--title --goal --clear-goal --granularity]` | Change its title, goal or remembered size, never its order. |
 | `sdlc backlog add <title> [--epic --kind --risk --outcome --accept --depends --source-type --source-ref --allow-duplicate]` | Add an item. |
 | `sdlc backlog list [--epic --status --ready]` | List items. |
@@ -365,6 +365,10 @@ Use these commands to manage the backlog:
 | `sdlc backlog start <B-id> [--change <id>]` | Create a change and draft `intent.md`; mark the item `in-progress`. |
 | `sdlc backlog move <B-id> (--top | --before <B-id> | --after <B-id> | --epic <E-id>)` | Move an item; person only. |
 | `sdlc backlog drop <B-id> --note <text>` | Drop an item; person only. |
+| `sdlc mandate grant --agent <name> --decision <move|drop> --epic <E-id> --count <n> --expires <when>` | Let one agent move or drop items of these epics; person only; prints the token once. |
+| `sdlc mandate revoke <M-id> [--note <text>]` | End a mandate at once; person only. |
+| `sdlc mandate list [--json]` | List mandates with their bounds, count left and state. |
+| `sdlc mandate move <B-id> …`, `sdlc mandate drop <B-id> --note <text>` | The named agent, with `SDLC_MANDATE_TOKEN`, moves or drops an open item of a covered epic. |
 | `sdlc backlog done <B-id> --note <text>` | Mark an item done by hand; note required. |
 | `sdlc backlog import --issues` | Import GitHub issues as described below. |
 
@@ -392,6 +396,7 @@ The backlog workflow is `/sdlc:backlog`, `/sdlc-backlog`, or `$sdlc-backlog` in 
 
 `sdlc backlog add` refuses a second open item with the same `--source-type` and `--source-ref`.
 The `duplicate_item` error names the existing item. Use `--allow-duplicate` when one source needs several items.
+`sdlc backlog epic add` refuses a second open epic with the same source in the same way, with `duplicate_epic`.
 
 The backlog can also take work from two outside sources. Neither sets the order: a person still orders
 the backlog (`sdlc backlog move`).
@@ -1269,7 +1274,8 @@ one person's repeated approval replaces only their own. With `signing: warn | re
 See [roles and signed approvals](08-roles-and-signing.md).
 
 The file also decides who takes team decisions. `sdlc team accept` (including `--skill` and `--pack`)
-needs the `maintainer` role. `sdlc backlog move` and `sdlc backlog drop` need `product-owner`.
+needs the `maintainer` role. `sdlc backlog move`, `sdlc backlog drop`, `sdlc mandate grant` and
+`sdlc mandate revoke` need `product-owner`.
 A person without the role gets `missing_role` and a list of eligible people. Without the file, any person may run
 these commands; an agent cannot. `sdlc team list` shows "a newer draft waits" (JSON `newerDraft: true`)
 when a draft in `docs/agents/drafts/` differs from the accepted role.

@@ -1,4 +1,4 @@
-import * as crypto from 'node:crypto';
+import { newToken, tokenDigestHex } from './tokens.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { CHANGE_KINDS, RISK_LEVELS, type ChangeKind, type RiskLevel } from './change-state.js';
@@ -257,8 +257,8 @@ export function issueExecutorToken(root: string, id: string): { executor: Execut
       { key: 'error.x_is_not_an_executor_of_x', params: { executor: id, file: EXECUTORS_PATH } },
     );
   }
-  const token = crypto.randomBytes(32).toString('base64url');
-  const digest = crypto.createHash('sha256').update(token, 'utf8').digest('hex');
+  const token = newToken();
+  const digest = tokenDigestHex(token);
   const doc = parseDocument(text);
   doc.setIn(['executors', id, 'token_sha256'], digest);
   writeTextAtomic(file, doc.toString({ lineWidth: 0 }));

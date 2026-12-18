@@ -80,10 +80,33 @@ function run(
   }
 }
 
+/** The source `<type> <ref>` from `--source-type` / `--source-ref`, or undefined; refuses a bad pair or type. */
+function sourceFromOptions(opts: Options): string | undefined {
+  const sourceType = text(opts.sourceType);
+  const rawRef = text(opts.sourceRef);
+  // A retry that differs only in surrounding spaces or Unicode form is the same source.
+  const sourceRef = rawRef === undefined ? undefined : rawRef.trim().normalize('NFC');
+  const sourcePairOk = !!sourceType === !!sourceRef;
+  const sourceTypeOk =
+    !sourceType || SOURCE_TYPES.includes(sourceType as (typeof SOURCE_TYPES)[number]);
+  if (!sourcePairOk || !sourceTypeOk) {
+    throw new SdlcError(
+      'invalid_option',
+      { key: 'error.source_type_and_reference_must_be_valid_and_supp' }
+    );
+  }
+  return sourceType ? `${sourceType} ${sourceRef}` : undefined;
+}
+
 export function backlogEpicAdd(title: string, opts: Options): void {
   run(
     opts,
-    (ctx) => addEpic(ctx.root, { title, goal: text(opts.goal), granularity: text(opts.granularity) }),
+    (ctx) => addEpic(ctx.root, {
+      title,
+      goal: text(opts.goal),
+      granularity: text(opts.granularity),
+      source: sourceFromOptions(opts),
+    }),
     'backlog.epic.added'
   );
 }
@@ -107,23 +130,13 @@ export function backlogAdd(title: string, opts: Options): void {
     (ctx) => {
       const kind = text(opts.kind);
       const risk = text(opts.risk);
-      const sourceType = text(opts.sourceType);
-      const sourceRef = text(opts.sourceRef);
       if (kind && !CHANGE_KINDS.includes(kind as ChangeKind)) {
         throw new SdlcError('invalid_option', { key: 'error.invalid_kind_x', params: { kind: kind } });
       }
       if (risk && !RISK_LEVELS.includes(risk as RiskLevel)) {
         throw new SdlcError('invalid_option', { key: 'error.invalid_risk_x', params: { risk: risk } });
       }
-      const sourcePairOk = !!sourceType === !!sourceRef;
-      const sourceTypeOk =
-        !sourceType || SOURCE_TYPES.includes(sourceType as (typeof SOURCE_TYPES)[number]);
-      if (!sourcePairOk || !sourceTypeOk) {
-        throw new SdlcError(
-      'invalid_option',
-      { key: 'error.source_type_and_reference_must_be_valid_and_supp' }
-    );
-      }
+      const source = sourceFromOptions(opts);
       return addBacklogItem(ctx.root, {
         title,
         epic: text(opts.epic),
@@ -132,7 +145,7 @@ export function backlogAdd(title: string, opts: Options): void {
         outcome: text(opts.outcome),
         acceptance: values(opts.accept),
         dependsOn: values(opts.depends),
-        source: sourceType ? `${sourceType} ${sourceRef}` : undefined,
+        source,
       }, { allowDuplicate: opts.allowDuplicate === true });
     },
     'backlog.added'
@@ -205,6 +218,7 @@ export function backlogList(opts: Options): void {
         id: epic.id,
         title: epic.title,
         goal: epic.goal,
+        ...(epic.source ? { source: epic.source } : {}),
         ...counts,
       }));
     if (opts.json) {
