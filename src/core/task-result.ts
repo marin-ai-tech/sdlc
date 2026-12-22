@@ -56,6 +56,8 @@ export interface ResultWarning {
 export interface TaskResult {
   ok: boolean;
   base: string;
+  /** The commit the branch pointed to when it was checked: the one tip every other field was read from. */
+  head: string;
   commits: ResultCommit[];
   files: string[];
   problems: ResultProblem[];
@@ -82,28 +84,35 @@ function mergeBase(root: string, branch: string): string {
   return base.stdout;
 }
 
-/** The commits of `base..branch`, oldest first, with their SDLC trailers (first trailer of each name wins). */
+/**
+ * The commits of `base..branch`, oldest first, with their SDLC trailers (first trailer of each name wins). The ids
+ * come from `rev-list` and each message is read on its own, so a message cannot add, hide or reorder commits by
+ * carrying the separators of a combined log.
+ */
 function commitsOf(root: string, base: string, branch: string): ResultCommit[] {
-  const log = git(root, ['log', '--reverse', '--format=%H%x1f%s%x1f%B%x1e', `${base}..${branch}`]);
-  if (!log.ok) return [];
-  const commits: ResultCommit[] = [];
-  for (const entry of log.stdout.split('\x1e')) {
-    const [sha, subject, body = ''] = entry.trim().split('\x1f');
-    if (!sha) continue;
-    const trailers = new Map<string, string>();
-    for (const match of body.matchAll(TRAILER)) {
-      const name = match[1].toLowerCase();
-      if (!trailers.has(name)) trailers.set(name, match[2]);
-    }
-    commits.push({
-      sha,
-      subject,
-      ...(trailers.has('sdlc-change') ? { change: trailers.get('sdlc-change') } : {}),
-      ...(trailers.has('sdlc-task') ? { task: trailers.get('sdlc-task') } : {}),
-      ...(trailers.has('sdlc-agent') ? { agent: trailers.get('sdlc-agent') } : {}),
-    });
+  const list = git(root, ['rev-list', '--reverse', `${base}..${branch}`]);
+  if (!list.ok) return [];
+  return list.stdout.split('\n').filter((sha) => sha !== '').map((sha) => commitOf(root, sha));
+}
+
+function commitOf(root: string, sha: string): ResultCommit {
+  const shown = git(root, ['show', '-s', '--format=%s%x1f%B', sha]);
+  const text = shown.ok ? shown.stdout : '';
+  const cut = text.indexOf('\x1f');
+  const subject = cut < 0 ? text : text.slice(0, cut);
+  const body = cut < 0 ? '' : text.slice(cut + 1);
+  const trailers = new Map<string, string>();
+  for (const match of body.matchAll(TRAILER)) {
+    const name = match[1].toLowerCase();
+    if (!trailers.has(name)) trailers.set(name, match[2]);
   }
-  return commits;
+  return {
+    sha,
+    subject,
+    ...(trailers.has('sdlc-change') ? { change: trailers.get('sdlc-change') } : {}),
+    ...(trailers.has('sdlc-task') ? { task: trailers.get('sdlc-task') } : {}),
+    ...(trailers.has('sdlc-agent') ? { agent: trailers.get('sdlc-agent') } : {}),
+  };
 }
 
 /** The `<executor>/<agent>` a commit's first `SDLC-Agent` trailer must carry (B116). */
@@ -176,7 +185,7 @@ export function checkResultCore(
         return id === undefined ? [] : [id];
       }))].sort();
   return {
-    ok: problems.length === 0, base: baseSha, commits, files, problems, warnings,
+    ok: problems.length === 0, base: baseSha, head: branchSha, commits, files, problems, warnings,
     ...(executors ? { executors } : {}),
   };
 }

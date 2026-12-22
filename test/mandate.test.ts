@@ -215,7 +215,8 @@ describe('B382 an agent with the name and the token moves and drops within the m
     const e9 = p.epic('Later');
     const moved = p.item('Gift cards', e5);
     const dropped = p.item('Pay by fax', e5);
-    const granted = grant(p.cli, [e5]);
+    // A move is checked at its destination too (spec backlog-mandates, as modified for B390), so E9 is covered.
+    const granted = grant(p.cli, [e5, e9]);
     const coordinator = p.agent(granted.token);
     const move = coordinator(['mandate', 'move', moved, '--epic', e9, '--json']);
     expect(move.code, move.stdout + move.stderr).toBe(0);

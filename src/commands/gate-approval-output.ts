@@ -22,6 +22,7 @@ export function presentGateApproval(work: ApprovalWork, warnings: ValidationIssu
       missingRoles: status.missingRoles, ...(checks ? { checks } : {}),
       warnings: [...warnings.map((issue) => issue.message), ...splitWarnings],
       commitMessage, ...(next ? { next } : {}),
+      ...(work.reviewCommit !== undefined ? { reviewCommit: work.reviewCommit } : {}),
       ...(work.replacedRoles?.length ? replacementDetails(work, status) : {}),
       ...(work.stamping ? { stamping: work.stamping } : {}) });
     return;
@@ -42,6 +43,7 @@ function presentText(work: ApprovalWork, status: GateEvaluation, warnings: Valid
   line(`${c.green(t('gate.approvedLine', { gate, identity, role }))} ${c.dim(`(${shortDigest(digest)})`)}`);
   for (const issue of warnings) warn(issue.message);
   for (const warning of splitWarnings) warn(warning);
+  if (work.reviewCommit === null) warn(t('warn.reviewNotBound'));
   if (status.status !== 'approved') line(`  ${t('gate.stillNeeded', { roles: stillNeeded(status) })}`);
   if (work.replacedRoles?.length) presentReplacement(work, status);
   presentStamping(work.stamping);

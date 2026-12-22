@@ -47,10 +47,12 @@ export async function releaseBoard(ctx: BoardContext, input: ClaimId & { note?: 
   return released;
 }
 
-export function submitBoard(ctx: BoardContext, input: ClaimId & { branch: string; base?: string }, actor: Actor) {
+type SubmitInput = ClaimId & { branch: string; base?: string; expectedHead?: string };
+
+export function submitBoard(ctx: BoardContext, input: SubmitInput, actor: Actor) {
   return runPrepared(ctx.root, ctx.config, { operation: 'submit', args: input, actor, board: true },
     () => submitClaim(ctx.root, ctx.paths, ctx.config, input.claim, input.branch,
-      input.base, input.executor, input.request));
+      input.base, input.executor, input.request, input.expectedHead));
 }
 
 export function bidBoard(ctx: BoardContext, input: BidOptions, actor: Actor) {

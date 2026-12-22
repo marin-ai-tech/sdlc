@@ -177,10 +177,13 @@ export const WRITE_TOOLS: readonly ReadTool[] = [
   {
     name: 'board_submit',
     description: 'Submit a claim result branch.',
-    inputSchema: schema({ claim: 'secret claim id', branch: 'result branch',
-      base: 'base ref', request: 'idempotency key' }, ['claim', 'branch']),
+    inputSchema: schema({ claim: 'secret claim id', branch: 'result branch', base: 'base ref',
+      request: 'idempotency key', expected_head: 'expected full candidate commit SHA' }, ['claim', 'branch']),
+    // An empty expected_head is passed on too, so the CLI refuses it as the direct path does.
     argv: (a) => ['board', 'submit', '--claim', a.claim ?? '', '--branch', a.branch ?? '',
-      ...(a.base ? ['--base', a.base] : []), ...requestOption(a.request)],
+      ...(a.base ? ['--base', a.base] : []),
+      ...(a.expected_head !== undefined ? ['--expected-head', a.expected_head] : []),
+      ...requestOption(a.request)],
   },
   {
     name: 'board_bid',

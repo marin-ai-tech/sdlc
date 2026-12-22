@@ -48,6 +48,8 @@ sdlc mandate revoke M1 --note "epic replanned"
 - The named agent (its `SDLC_AGENT`, or the name sdlc records for it, such as `claude-code`) runs
   `sdlc mandate move B7 --after B3` or `sdlc mandate drop B8 --note "…"`.
   Each use needs an open item of a covered epic and spends one of the count.
+- A move must also end in a covered epic: the epic named by `--epic`, or the epic of the item named by `--before`
+  or `--after`. A move that would take the item out of the covered epics is refused and spends nothing.
 - The log record of each use names the mandate, the person who granted it and the agent.
 - A revoked, spent or expired mandate stops at once and stays in `sdlc mandate list` with its state.
 - `sdlc backlog move` and `sdlc backlog drop` stay a person's commands, with or without a mandate.

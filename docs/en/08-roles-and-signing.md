@@ -238,6 +238,7 @@ decisions `move` and/or `drop`, its epics, a count of 1 to 100 and an expiry of 
 runs `sdlc mandate move` or `sdlc mandate drop` with the token the grant printed once.
 
 - Each use is logged with the mandate id, the person who granted it and the agent.
+- A move stays inside the mandate's epics at both ends: the item's epic and the epic it is moved into.
 - No mandate lets an agent approve, reject, waive, unlock tests, set a track or the license, answer a question,
   apply a configuration or grant a mandate. `sdlc backlog move` and `sdlc backlog drop` stay a person's commands.
 - The store `openspec/mandates.yaml` is sdlc state: the hook refuses an agent's write to it.

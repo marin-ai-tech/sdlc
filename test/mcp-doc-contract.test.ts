@@ -37,4 +37,19 @@ describe('Public MCP documentation matches the declared schemas', () => {
     expect(document).toMatch(/stdout/);
     expect(document).toMatch(/protocol/);
   });
+
+  // board_submit gained expected_head in its schema while this table still listed base and request only.
+  it('the argument table names exactly the required and optional arguments of every tool', () => {
+    const rows = read('docs/en/11-mcp-use-cases.md').split('\n');
+    const names = (cell: string) => cell.trim() === 'none' ? [] : [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+    for (const tool of [...READ_TOOLS, ...WRITE_TOOLS]) {
+      const row = rows.find((text) => text.startsWith(`| \`${tool.name}\` |`));
+      expect(row, tool.name).toBeDefined();
+      const [, , required, optional] = row!.split('|');
+      const schemaRequired = tool.inputSchema.required ?? [];
+      const schemaOptional = Object.keys(tool.inputSchema.properties).filter((key) => !schemaRequired.includes(key));
+      expect(names(required).sort(), `${tool.name} required`).toEqual([...schemaRequired].sort());
+      expect(names(optional).sort(), `${tool.name} optional`).toEqual(schemaOptional.sort());
+    }
+  });
 });

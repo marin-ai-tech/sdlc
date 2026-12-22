@@ -675,6 +675,7 @@ export function buildProgram(): Command {
     .option('--executor <id>', 'require the claim to belong to this executor')
     .requiredOption('--branch <ref>', 'result branch to check')
     .option('--base <ref>', 'base ref (default: merge-base of branch and HEAD)', baseOption)
+    .option('--expected-head <sha>', 'full SHA of the result commit the caller inspected; another head is refused')
     .option('--request <key>', 'idempotency key')
     .option('--json', 'output JSON')
     .action((opts) => boardSubmitCommand(opts));

@@ -368,7 +368,7 @@ Use these commands to manage the backlog:
 | `sdlc mandate grant --agent <name> --decision <move|drop> --epic <E-id> --count <n> --expires <when>` | Let one agent move or drop items of these epics; person only; prints the token once. |
 | `sdlc mandate revoke <M-id> [--note <text>]` | End a mandate at once; person only. |
 | `sdlc mandate list [--json]` | List mandates with their bounds, count left and state. |
-| `sdlc mandate move <B-id> …`, `sdlc mandate drop <B-id> --note <text>` | The named agent, with `SDLC_MANDATE_TOKEN`, moves or drops an open item of a covered epic. |
+| `sdlc mandate move <B-id> …`, `sdlc mandate drop <B-id> --note <text>` | The named agent, with `SDLC_MANDATE_TOKEN`, moves an open item of a covered epic within the covered epics, or drops one. |
 | `sdlc backlog done <B-id> --note <text>` | Mark an item done by hand; note required. |
 | `sdlc backlog import --issues` | Import GitHub issues as described below. |
 
@@ -894,8 +894,10 @@ accept. A pack with workflows or checks must be pinned to a git commit (40 hex d
 ### Approvals in commits, evidence limits, gates that do not apply
 
 `sdlc approve` prints a ready `git commit` with the trailer
-`SDLC-Approval: <change>:<gate>:<digest>` (JSON `commitMessage`). `sdlc approvals verify` reports
-`trailer: found | missing` for each approval. The evidence in `verification.md` warns about untouched files
+`SDLC-Approval: <change>:<gate>:<digest>` (JSON `commitMessage`). `sdlc approve review` also answers
+`reviewCommit`: the HEAD it bound when every file outside `openspec/` holds that commit's content, or `null`
+with a warning. To bind it later, commit the work and run the same approve command again.
+`sdlc approvals verify` reports `trailer: found | missing` for each approval. The evidence in `verification.md` warns about untouched files
 listed under "Files that change" (`planDrift.untouched`, never a failure), has a `## Not run / limits` section,
 and links the change's `verification/` folder (screenshots and browser results).
 
@@ -1231,6 +1233,10 @@ they decide no gate and approve nothing:
   claim (`task.submitted` with branch and head sha, exit 0); a fail exits 1 with the problems and keeps the claim
   held. A rename, a non-ASCII path or an unreadable diff is refused the same way. It changes no `.sdlc.yaml` and
   approves nothing.
+- `--expected-head <sha>` (MCP: `expected_head`) binds the submission to the commit the caller inspected. If the
+  branch head is another commit, the submission is refused with `candidate_head_mismatch` and the claim stays held.
+  A value that is not a full lower-case SHA is refused with `invalid_expected_head`. The head compared, and the
+  one the claim records, is the commit git resolves for the branch, never an id read from commit messages.
 - `sdlc board reopen --change <id> --task <n.m> --reason <text> [--escalate] [--json]` reopens a submitted
   claim. A blank reason is refused (`reason_required`); an unknown task or one without a submitted claim is
   `unknown_task` or `task_not_submitted`. The board shows the number of earlier attempts and the last reason;

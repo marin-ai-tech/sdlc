@@ -1,4 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -120,7 +121,80 @@ function answer<T>(result: CallResult): T {
 
 const errorCode = (result: CallResult) => answer<{ status: { code: string }[] }>(result).status[0].code;
 
+async function claimOver(client: Client, task: string): Promise<string> {
+  const result = await client.callTool({
+    name: 'board_claim',
+    arguments: { change: 'add-farewell', task, agent: 'leader-1' },
+  });
+  return answer<{ claim: { id: string } }>(result).claim.id;
+}
+
+/** One commit for the task on a new branch from main, with the trailers a board result needs; returns its SHA. */
+function resultCommit(p: ReturnType<typeof project>, branch: string, task: string, greeting: string): string {
+  git(p.root, ['checkout', '-q', '-b', branch]);
+  write(path.join(p.root, 'src/greet.js'), `export const greeting = "${greeting}";\n`);
+  git(p.root, ['add', '--', 'src/greet.js']);
+  const message = ['work', '', 'SDLC-Change: add-farewell', `SDLC-Task: ${task}`, 'SDLC-Agent: rep-a/leader-1'];
+  git(p.root, ['commit', '-q', '-m', message.join('\n')]);
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: p.root, encoding: 'utf8' }).trim();
+  git(p.root, ['checkout', '-q', 'main']);
+  return head;
+}
+
 describe('B117: the board over MCP knows the executor by its token', () => {
+  it('binds a submission to the inspected SHA; refusals and replays keep their request keys', async () => {
+    const p = project();
+    const client = await connect(await serve(p.root, p.env), p.tokenOf('rep-a'));
+    try {
+      const claim = await claimOver(client, '1.2');
+      const head = resultCommit(p, 'candidate', '1.2', 'hello');
+      const call = (expected_head: string, request: string) => client.callTool({
+        name: 'board_submit',
+        arguments: { claim, branch: 'candidate', expected_head, request },
+      });
+      const wrong = head === 'a'.repeat(40) ? 'b'.repeat(40) : 'a'.repeat(40);
+      expect(errorCode(await call('bad', 'bad-head-key'))).toBe('invalid_expected_head');
+      expect(errorCode(await call(wrong, 'wrong-head-key'))).toBe('candidate_head_mismatch');
+      expect(errorCode(await call(wrong, 'wrong-head-key'))).toBe('candidate_head_mismatch');
+      expect(errorCode(await call(head, 'wrong-head-key'))).toBe('request_conflict');
+      const listed = await client.callTool({ name: 'board_list', arguments: {} });
+      const tasks = answer<{ tasks: { id: string; status: string }[] }>(listed).tasks;
+      expect(tasks.find((task) => task.id === 'add-farewell#1.2')?.status).toBe('claimed');
+      const accepted = await call(head, 'right-head-key');
+      expect(accepted.isError, JSON.stringify(accepted.content)).toBeFalsy();
+      expect(answer(accepted)).toMatchObject({
+        claim: { state: 'submitted' },
+        result: { commits: [{ sha: head }] },
+      });
+      expect(answer(await call(head, 'right-head-key'))).toEqual(answer(accepted));
+    } finally {
+      await client.close();
+    }
+  }, 240000);
+
+  it('negative: a submission without expected_head keeps the request digest of 0.40.0', async () => {
+    const p = project();
+    const client = await connect(await serve(p.root, p.env), p.tokenOf('rep-a'));
+    try {
+      const claim = await claimOver(client, '1.1');
+      resultCommit(p, 'legacy-candidate', '1.1', 'legacy');
+      const submit = () => client.callTool({
+        name: 'board_submit',
+        arguments: { claim, branch: 'legacy-candidate', request: 'legacy-head-key' },
+      });
+      const first = await submit();
+      expect(first.isError, JSON.stringify(first.content)).toBeFalsy();
+      expect(answer(await submit())).toEqual(answer(first));
+      const boardFile = path.join(p.root, 'openspec/.sdlc/board.json');
+      const board = JSON.parse(read(boardFile)) as { requests: { key: string; digest: string }[] };
+      const args = JSON.stringify(['submit', [claim, 'legacy-candidate', null, 'rep-a']]);
+      const digest = createHash('sha256').update(args).digest('hex');
+      expect(board.requests.find((item) => item.key === 'legacy-head-key')?.digest).toBe(digest);
+    } finally {
+      await client.close();
+    }
+  }, 240000);
+
   it('an executor token lists the board tools; none takes an executor argument; no placement tool', async () => {
     const p = project();
     const token = p.tokenOf('rep-a');

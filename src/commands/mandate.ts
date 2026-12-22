@@ -9,6 +9,7 @@ import {
   moveBacklogItem,
   readBacklog,
   setBacklogStatus,
+  type Backlog,
   type BacklogMove,
 } from '../core/backlog.js';
 import { assertDecisionRole } from '../core/decision-role.js';
@@ -33,6 +34,7 @@ import {
   type Mandate,
   type MandateDecision,
   type MandateRefusal,
+  type MoveTarget,
 } from '../core/mandates.js';
 import { acquireWriterLock } from '../core/writer-lock.js';
 import { t } from '../core/i18n.js';
@@ -244,8 +246,25 @@ function moveTarget(opts: Options): BacklogMove {
   return targets[0] as BacklogMove;
 }
 
-function refusal(code: MandateRefusal, id: string, decision: MandateDecision): SdlcError {
+function refusal(code: MandateRefusal, id: string, decision: MandateDecision, target?: MoveTarget): SdlcError {
+  if (target?.epic !== undefined) {
+    return new SdlcError(code, { key: 'error.mandate_target_out_of_scope', params: { id, epic: target.epic } });
+  }
+  if (target) return new SdlcError(code, { key: 'error.mandate_target_no_epic', params: { id } });
   return new SdlcError(code, { key: `error.${code}`, params: { id, decision } });
+}
+
+/**
+ * The epic a move leaves the item in: its own for --top, the named one, or the epic of the item it is put beside.
+ * An unknown item beside it gives no destination: the mandate is checked first, so a wrong token is reported as
+ * such, and the move then fails on the unknown item with the use given back.
+ */
+function moveDestination(backlog: Backlog, item: MoveTarget, to: BacklogMove): MoveTarget | undefined {
+  if ('top' in to) return { epic: item.epic };
+  if ('epic' in to) return { epic: to.epic };
+  const besideId = 'before' in to ? to.before : to.after;
+  const beside = backlog.items.find((entry) => entry.id === besideId);
+  return beside ? { epic: beside.epic } : undefined;
 }
 
 interface UseResult {
@@ -282,19 +301,24 @@ function giveBack(root: string, mandates: Mandate[], mandate: Mandate): void {
  * Checks the mandate and applies the backlog change under the mandates lock. One of the count is spent and written
  * before the change, so a crash between the two loses a use rather than granting a free one (fail closed); a change
  * that throws gives the use back only when backlog.md is byte-identical to its state before the change; a refund that
- * fails keeps the original error.
+ * fails keeps the original error. A move (`to`) is checked at its destination epic too.
  */
-function useMandate(ctx: Context, id: string, decision: MandateDecision, change: () => UseResult['item']): UseResult {
+function useMandate(
+  ctx: Context, id: string, decision: MandateDecision, change: () => UseResult['item'], to?: BacklogMove,
+): UseResult {
   return withMandatesLock(ctx.root, () => {
     const mandates = readMandates(ctx.root);
-    const item = itemOrThrow(readBacklog(ctx.root), id);
+    const backlog = readBacklog(ctx.root);
+    const item = itemOrThrow(backlog, id);
+    const target = to ? moveDestination(backlog, item, to) : undefined;
     const outcome = authorizeMandate(mandates, {
       agent: agentEnvironment(),
       token: mandateToken(),
       decision,
       item,
+      ...(target ? { target } : {}),
     });
-    if ('refusal' in outcome) throw refusal(outcome.refusal, id, decision);
+    if ('refusal' in outcome) throw refusal(outcome.refusal, id, decision, outcome.target);
     const before = backlogBytes(ctx.root);
     outcome.mandate.left -= 1;
     writeMandates(ctx.root, mandates);
@@ -334,7 +358,7 @@ export function mandateMove(id: string, opts: Options): void {
   run(opts, (ctx) => {
     agentOnly(ctx, 'move', id);
     const to = moveTarget(opts);
-    const result = useMandate(ctx, id, 'move', () => moveBacklogItem(ctx.root, id, to));
+    const result = useMandate(ctx, id, 'move', () => moveBacklogItem(ctx.root, id, to), to);
     reportUse(ctx, opts, result, 'backlog.moved');
   });
 }

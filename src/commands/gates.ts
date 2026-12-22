@@ -15,6 +15,7 @@ import { SdlcError } from '../core/errors.js';
 import { assertExpectedDigest, parseExpectedOption } from '../core/expected-digest.js';
 import { humanCommandFix } from '../core/human-command.js';
 import { defaultBaseRef, formatIdentity, gitIdentity } from '../core/git.js';
+import { cleanReviewHead } from '../core/review-commit.js';
 import { approvalEmails, changeAuthors, checkApproval, readRolesFile, type RolesFile } from '../core/roles.js';
 import { assertByAllowed, sameApprover } from '../core/approval-quorum.js';
 import { evaluateChange, type GateEvaluation, type LifecycleView } from '../core/lifecycle.js';
@@ -174,12 +175,15 @@ interface ApprovalFields {
   note?: string;
   /** The release checks that passed (release gate with `release.mcp` only). */
   checks?: ReleaseCheckRecord[];
+  /** The clean commit a review decision was made on (review gate only). */
+  reviewCommit?: string;
 }
 
 /** The approval as recorded: who, in which role, what they signed, and its place in the record's decision order. */
 function approvalRecord(
   ctx: ProjectContext, ref: ChangeRef, state: ChangeState, gate: ApprovalGateId, fields: ApprovalFields,
 ): ApprovalRecord {
+  const reviewCommit = fields.reviewCommit;
   return {
     role: fields.role,
     by: fields.identity,
@@ -187,6 +191,7 @@ function approvalRecord(
     at: new Date().toISOString(),
     seq: nextSeq(state),
     digest: fields.digest,
+    ...(reviewCommit ? { reviewCommit } : {}),
     ...(fields.note ? { note: fields.note } : {}),
     ...(fields.checks ? { checks: fields.checks } : {}),
     ...(gate === 'spec' ? { base: baseDigests(ctx.paths, readChangeDeltas(ref.dir)) } : {}),
@@ -210,6 +215,8 @@ export interface ApprovalWork {
   initialTree?: string;
   stamping?: StampAttempt;
   replacedRoles?: string[];
+  /** Review gate: the commit the decision is bound to, or null when the tree outside openspec/ was not clean. */
+  reviewCommit?: string | null;
 }
 
 function prepareApproval(gateArg: string, opts: DecisionOptions): ApprovalWork {
@@ -264,11 +271,14 @@ function assertApprovalReady(gate: ApprovalGateId, evaluation: GateEvaluation): 
 }
 
 function reportExistingApproval(work: ApprovalWork): boolean {
-  const { state, gate, identity, person, role, digest, evaluation, ref, opts } = work;
-  const existing = effectiveGates(state)[gate]?.approvals?.some((approval) =>
+  const { ctx, state, gate, identity, person, role, digest, evaluation, ref, opts } = work;
+  const existing = effectiveGates(state)[gate]?.approvals?.find((approval) =>
     sameApprover(approval, identity, person) && approval.role === role && approval.digest === digest);
   if (!existing || evaluation.status === 'rejected' || evaluation.status === 'stale') return false;
-  if (opts.json) printJson({ change: ref.id, gate, role, by: identity, digest, alreadyApproved: true });
+  // A review approved before the work was committed is recorded again once the tree is clean, to bind its commit.
+  if (gate === 'review' && existing.reviewCommit === undefined && cleanReviewHead(ctx.root)) return false;
+  const review = gate === 'review' ? { reviewCommit: existing.reviewCommit ?? null } : {};
+  if (opts.json) printJson({ change: ref.id, gate, role, by: identity, digest, alreadyApproved: true, ...review });
   else line(t('gate.alreadyApproved', { gate, identity, role, digest }));
   return true;
 }
@@ -321,7 +331,10 @@ function recordApproval(work: ApprovalWork, warnings: ValidationIssue[], checks?
     .filter((approval) => sameApprover(approval, identity, person) && approval.role !== role)
     .map((approval) => approval.role))];
   const approvals = (current.approvals ?? []).filter((approval) => !sameApprover(approval, identity, person));
-  approvals.push(approvalRecord(ctx, ref, state, gate, { role, person, identity, digest, note: opts.note, checks }));
+  const reviewCommit = gate === 'review' ? cleanReviewHead(ctx.root) : undefined;
+  if (gate === 'review') work.reviewCommit = reviewCommit ?? null;
+  approvals.push(approvalRecord(ctx, ref, state, gate,
+    { role, person, identity, digest, note: opts.note, checks, reviewCommit }));
   state.gates[gate] = { ...current, approvals };
   const note = `role ${role}${opts.note ? `: ${opts.note}` : ''}`;
   const detail = `${note}${warnings.length ? `; ${warnings.length} validation warning(s)` : ''}`;

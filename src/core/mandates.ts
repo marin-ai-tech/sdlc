@@ -276,20 +276,34 @@ export function mandateView(mandate: Mandate, now: Date = new Date()): MandateVi
 export type MandateRefusal = 'mandate_token_invalid' | 'mandate_revoked' | 'mandate_expired' | 'mandate_spent'
   | 'mandate_decision_not_allowed' | 'mandate_out_of_scope' | 'mandate_item_not_open';
 
+/** Where a mandated move would leave the item: an epic id, or none when the item beside it has no epic. */
+export interface MoveTarget {
+  epic?: string;
+}
+
 export interface MandateUse {
   agent: string | undefined;
   token: string | undefined;
   decision: MandateDecision;
   item: { status: string; epic?: string };
+  /** A move: the epic the item would end up in. */
+  target?: MoveTarget;
+}
+
+/** A refusal; `target` marks a move whose destination is outside the mandate, with that epic if it has one. */
+export type MandateOutcome = { mandate: Mandate } | { refusal: MandateRefusal; target?: MoveTarget };
+
+function covers(mandate: Mandate, epic: string | undefined): boolean {
+  return epic !== undefined && mandate.epics.includes(epic);
 }
 
 /**
  * The mandate a use may act under, or the refusal code. The token must match a mandate of the calling agent (an
  * ended mandate still matches, so its own reason is reported); then revoked, expired, spent, decision not allowed,
- * epic not covered, item not open, in that order. The fallback name `agent` and a missing token never match.
+ * item's epic not covered, a move's destination epic not covered, item not open, in that order. The fallback name
+ * `agent` and a missing token never match.
  */
-export function authorizeMandate(mandates: Mandate[], use: MandateUse, now: Date = new Date()):
-  { mandate: Mandate } | { refusal: MandateRefusal } {
+export function authorizeMandate(mandates: Mandate[], use: MandateUse, now: Date = new Date()): MandateOutcome {
   const agent = use.agent;
   if (agent === undefined || agent === FALLBACK_AGENT || !use.token) return { refusal: 'mandate_token_invalid' };
   const presented = tokenDigest(use.token);
@@ -300,7 +314,8 @@ export function authorizeMandate(mandates: Mandate[], use: MandateUse, now: Date
   if (state === 'expired') return { refusal: 'mandate_expired' };
   if (state === 'spent') return { refusal: 'mandate_spent' };
   if (!mandate.decisions.includes(use.decision)) return { refusal: 'mandate_decision_not_allowed' };
-  if (use.item.epic === undefined || !mandate.epics.includes(use.item.epic)) return { refusal: 'mandate_out_of_scope' };
+  if (!covers(mandate, use.item.epic)) return { refusal: 'mandate_out_of_scope' };
+  if (use.target && !covers(mandate, use.target.epic)) return { refusal: 'mandate_out_of_scope', target: use.target };
   if (use.item.status !== 'open') return { refusal: 'mandate_item_not_open' };
   return { mandate };
 }

@@ -6,7 +6,6 @@ import type { SdlcConfig } from './config.js';
 import type { ProjectPaths } from './project.js';
 import { SdlcError } from './errors.js';
 import { AGENT_NAME } from './executors.js';
-import { git } from './git.js';
 import { evaluateChange } from './lifecycle.js';
 import { evaluateEach, type ChangeEvaluationError } from './evaluate-each.js';
 import { appendLog } from './log.js';
@@ -17,6 +16,7 @@ import { checkResult, type TaskResult } from './task-result.js';
 import { updateBoard, readBoard, type Board, type BoardClaim } from './board-store.js';
 import { boardAt } from './board-projection.js';
 import { lastA2aAttempt, type A2aAttempt } from './board-a2a.js';
+import { FULL_SHA } from './review-commit.js';
 import { excludedExecutors, previousAttempts, reopenedClaims } from './board-reopen.js';
 import { activeDispatch, expireDispatches, expireHeldClaims, leaseSeconds, refuseDispatch } from './board-dispatch.js';
 import { refuseAuction, settleAuctions } from './board-market.js';
@@ -302,22 +302,32 @@ export function releaseClaim(root: string, config: SdlcConfig, claimId: string,
  */
 export function submitClaim(
   root: string, paths: ProjectPaths, config: SdlcConfig, claimId: string, branch: string,
-  base?: string, executor?: string, requestKey?: string,
+  base?: string, executor?: string, requestKey?: string, expectedHead?: string,
 ): SubmitResult {
-  declareOperation(root, config, 'submit', { claim: claimId, branch, base, executor, request: requestKey });
+  if (expectedHead !== undefined && !FULL_SHA.test(expectedHead)) {
+    throw new SdlcError('invalid_expected_head', { key: 'error.invalid_expected_head' });
+  }
+  declareOperation(root, config, 'submit',
+    { claim: claimId, branch, base, executor, request: requestKey, expectedHead });
   return withBoard(root, config, (board) => {
     const claim = heldClaim(board, claimId, executor);
     const ref = resolveChange(paths, claim.change);
     const result = checkResult(root, ref, config, branch, base, claim.executor);
+    // The tip the check itself resolved, never a value parsed from commit messages.
+    if (expectedHead !== undefined && result.head !== expectedHead) {
+      throw new SdlcError('candidate_head_mismatch',
+        { key: 'error.candidate_head_mismatch', params: { branch, head: result.head } });
+    }
     if (!result.ok) return { claim, result };
     claim.state = 'submitted';
     claim.branch = branch;
-    claim.head = result.commits.at(-1)?.sha ?? git(root, ['rev-parse', branch]).stdout;
+    claim.head = result.head;
     appendLog(root, config, {
       event: 'task.submitted', change: claim.change, task: claim.task,
       executor: claim.executor, agent: claim.agent,
       detail: `${branch} ${claim.head ?? ''}`.trim(),
     });
     return { claim, result };
-  }, { key: requestKey, command: 'submit', args: [claimId, branch, base, executor] });
+  }, { key: requestKey, command: 'submit',
+    args: [claimId, branch, base, executor, ...(expectedHead === undefined ? [] : [expectedHead])] });
 }

@@ -106,6 +106,7 @@ interface ReleaseOptions extends ClaimIdOptions {
 interface SubmitOptions extends ClaimIdOptions {
   branch: string;
   base?: string;
+  expectedHead?: string;
 }
 
 interface ReopenOptions {
@@ -221,9 +222,9 @@ function problemDetail(problem: ResultProblem): string {
 export async function boardSubmitCommand(opts: SubmitOptions): Promise<void> {
   try {
     const ctx = loadProject();
-    const { claim, result } = await submitBoard(ctx,
-      { claim: opts.claim, branch: opts.branch, base: opts.base, executor: opts.executor, request: opts.request },
-      cliActor(ctx.root, opts.executor));
+    const input = { claim: opts.claim, branch: opts.branch, base: opts.base, executor: opts.executor,
+      request: opts.request, expectedHead: opts.expectedHead };
+    const { claim, result } = await submitBoard(ctx, input, cliActor(ctx.root, opts.executor));
     if (!result.ok) process.exitCode = 1;
     if (opts.json) {
       printJson({ claim: publicClaim(claim), result });

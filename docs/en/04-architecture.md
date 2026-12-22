@@ -84,7 +84,7 @@ These files hold project configuration, change records and generated state.
 | `openspec/changes/<id>/sources/bmad/` | importer | retained BMAD source artifacts for an imported change |
 | `openspec/schemas/sdlc/**` | harness → OpenSpec | schema and artifact templates |
 | `openspec/changes/<id>/{intent,proposal,design,plan,tasks}.md`, `specs/**` | agent + people | artifacts (OpenSpec format) |
-| `openspec/changes/<id>/.sdlc.yaml` | **CLI only** | `version` (4 for a dropped change, 3 with answers, 2 with rework or takeover, else 1), kind (with `kind_by_agent` when an agent chose it), risk, track, `track_suggestion`, source, approvals with digests (and `person` when `roles.yaml` exists; each decision carries `seq`, its order in the record), reworks (`gates.<g>.rework` with its `cycle`), policy waivers (`waived.by: policy`), `answers` (a person's answers with the exact question text), `takeover` while a person holds the change, verify result, event history, `dropped` with the person, time and reason |
+| `openspec/changes/<id>/.sdlc.yaml` | **CLI only** | `version` (4 for a dropped change, 3 with answers, 2 with rework or takeover, else 1), kind (with `kind_by_agent` when an agent chose it), risk, track, `track_suggestion`, source, approvals with digests (and `person` when `roles.yaml` exists; each decision carries `seq`, its order in the record; a review approval carries `reviewCommit`, the HEAD it was made on, when every file outside `openspec/` holds that commit's content, read as the verify fingerprint reads it: no index flag or stat cache is trusted, and files git ignores are not compared; it vouches for nothing under `openspec/`), reworks (`gates.<g>.rework` with its `cycle`), policy waivers (`waived.by: policy`), `answers` (a person's answers with the exact question text), `takeover` while a person holds the change, verify result, event history, `dropped` with the person, time and reason |
 | `refs/sdlc/<change>/<gate>` (git) | **CLI only** | checkpoint: a snapshot commit of the working tree when the gate was approved, for `rework --reset`; branches and HEAD are never moved |
 | `…/verification.md` | CLI + verifier | automatic evidence block (generated) + behavioral table by scenario |
 | `…/review.md` | reviewer | findings `### F<n> [severity][pass] …` with statuses and `## Coverage` for passes and lenses |
@@ -686,10 +686,11 @@ with `mandates_invalid`, and `writeMandates` parses its own output before writin
 (`src/commands/mandate.ts`) refuse a person. `src/core/mandate-token.ts` takes `SDLC_MANDATE_TOKEN` when the CLI
 starts (`run()` in `src/cli/index.ts`) and deletes it from `process.env`, so no process sdlc starts inherits it.
 For an agent the commands take `openspec/.sdlc/mandates.lock` (in the local git exclude, inspected by doctor) and
-match the agent name and the taken token in constant time. They check the state, the decision, the count, the epic
-and that the item is open. They spend one count before the backlog change. A change that fails gives it back only
-when `openspec/backlog.md` is byte-identical to its state before, so a change written before a later step failed
-stays counted. Then they log `backlog.moved` or `backlog.dropped` with `mandate: { id, grantedBy }`.
+match the agent name and the taken token in constant time. They check the state, the decision, the count and the
+epic. A move must also end in a covered epic, and the item must be open. They spend one count before the backlog
+change. A change that fails gives it back only when `openspec/backlog.md` is byte-identical to its state before, so
+a change written before a later step failed stays counted. Then they log `backlog.moved` or `backlog.dropped` with
+`mandate: { id, grantedBy }`.
 The fallback agent name `agent` never matches. The backlog itself takes no lock: a person's `backlog` command at the
 same moment is not ordered with a mandated use, so an item started in between can still be dropped.
 

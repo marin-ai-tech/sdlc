@@ -60,6 +60,8 @@ export interface ApprovalRecord extends Provenance {
   /** Order of the decision in the record (B39), written by the CLI; absent in records from sdlc 0.8.0 and earlier. */
   seq?: number;
   digest: string;
+  /** Clean non-OpenSpec worktree HEAD when a review decision was recorded, if known. */
+  reviewCommit?: string;
   note?: string;
   /** Digest of each main spec the change modifies, at approval time (spec gate). */
   base?: Record<string, string>;

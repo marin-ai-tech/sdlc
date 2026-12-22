@@ -141,7 +141,7 @@ An authenticated HTTP executor token also exposes the 5 core board write tools:
 | `board_claim` | `change`, `task`, `agent` | `lease`, `request`, `ext` |
 | `board_heartbeat` | `claim` | `request` |
 | `board_release` | `claim` | `note`, `request` |
-| `board_submit` | `claim`, `branch` | `base`, `request` |
+| `board_submit` | `claim`, `branch` | `base`, `expected_head`, `request` |
 | `board_bid` | `change`, `task`, `agent`, `minutes` | `cost`, `note`, `request`, `ext` |
 
 Core scalar arguments are strings. `lease`, `minutes` and `cost` also accept JSON numbers; `ext` is an object.
@@ -545,6 +545,10 @@ then `board_claim` with `{ "change": "add-export", "task": "1.2", "agent": "lead
 includes a secret claim id and the work item. It calls `board_heartbeat` with `{ "claim": "<id>" }` while
 working, then `board_submit` with `{ "claim": "<id>", "branch": "<result-branch>" }`, or `board_release`
 with `{ "claim": "<id>", "note": "<reason>" }`. `lease` on claim and `base` on submit are optional.
+A representative that inspected the result passes its full commit SHA as `expected_head`; a branch that moved
+since then is refused with `candidate_head_mismatch`, and the claim stays held. Before landing a commit, the
+representative compares it with the `reviewCommit` of the review approval. That value vouches only for files outside
+`openspec/`, so the representative checks the commit's `openspec/` paths itself.
 The board write inputs have no `executor` field. The token supplies that identity and scopes calls to its project.
 The server token and stdio can use `board_list` and the other core read tools, including `task_export` under its
 attribution rules. Dispatch, reopen and gate decisions stay outside MCP.

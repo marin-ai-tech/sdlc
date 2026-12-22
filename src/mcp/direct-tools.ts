@@ -36,7 +36,8 @@ export async function callDirectTool(name: string, args: Record<string, string |
   if (name === 'board_submit') {
     // The same refusal as `board submit --base` (B249 review F10): only a plain ref reaches git (round 2 F1).
     const base = args.base === undefined ? undefined : assertBaseRef(args.base, 'base');
-    const { claim, result } = await submitBoard(ctx, { ...claimInput, branch: required('branch'), base }, actor);
+    const { claim, result } = await submitBoard(ctx, { ...claimInput, branch: required('branch'), base,
+      expectedHead: args.expected_head }, actor);
     return { claim: publicClaim(claim), result };
   }
   return fail('unknown_tool', 'Unknown direct operation');

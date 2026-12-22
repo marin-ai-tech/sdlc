@@ -2,6 +2,43 @@
 
 All notable changes to sdlc. Versions follow [Semantic Versioning](https://semver.org/); while the major version is 0, a minor version may change behavior.
 
+## 0.40.1 — 2026-12-21
+
+### Added
+- `sdlc board submit --expected-head <sha>` and the MCP tool argument `expected_head` bind a submission to the
+  commit the caller inspected. A branch whose head is another commit is refused with `candidate_head_mismatch`, and a
+  value that is not a full lower-case SHA with `invalid_expected_head`; the claim stays held. The MCP tool passes the
+  value whether it answers in process or by running the CLI. A submit without it behaves as before.
+- `sdlc approve review` records `reviewCommit`, the HEAD the decision was made on, when every file outside
+  `openspec/` holds that commit's content. The working tree is read the way the verify fingerprint reads it, so
+  `skip-worktree` or `assume-unchanged` bits, a file monitor or stale stat data cannot hide an edit. Otherwise it
+  records none, says the decision is not bound to a commit, and `--json` answers `reviewCommit: null`; committing
+  the work and running the same approve command again binds it. A record whose `reviewCommit` is malformed is not an
+  approval; records without it stay valid.
+
+### Changed
+- **BREAKING:** `sdlc mandate move` checks the epic the item is moved into as well as the one it is in. A move by
+  `--epic`, or beside an item of another epic or of no epic, that would leave the mandate's epics is refused with
+  `mandate_out_of_scope` and spends no use. A mandate that moved items out of its epics now needs to cover the
+  destination epic too.
+
+### Fixed
+- The result check of `sdlc task check` and `sdlc board submit` lists a branch's commits by their ids and reads each
+  message on its own. A commit message carrying the separators of a combined log could add an old commit to the list,
+  and the board recorded the last listed commit as the submitted head. The head compared and recorded is now the
+  commit git resolves for the branch.
+
+### Known limits
+- `reviewCommit` vouches only for files outside `openspec/`. A commit can carry other content under `openspec/`
+  (roles, mandates, specs, change records) than the person's disk held; a caller that lands the commit checks those
+  paths itself.
+- Files git ignores are not compared, as in the verify fingerprint.
+- `reviewCommit` is a record for callers such as Agent Space; sdlc itself does not compare it with what is archived
+  or landed.
+- A caller that reads `reviewCommit` with a 40-digit pattern treats a SHA-256 repository's commit as unconfirmed.
+- Git settings an agent writes in the repository (a clean filter) can still run inside a person's approve process,
+  as before this release.
+
 ## 0.40.0 — 2026-12-18
 
 ### Added

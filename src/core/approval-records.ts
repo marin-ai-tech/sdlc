@@ -2,6 +2,7 @@ import type { ApprovalRecord, GateState, ReleaseCheckRecord } from './change-sta
 import { isSeq } from './decision-order.js';
 import { recordObject, stringFields } from './record-values.js';
 import { malformedGateShape } from './opaque-decisions.js';
+import { FULL_SHA } from './review-commit.js';
 
 function releaseChecks(value: unknown): ReleaseCheckRecord[] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -18,8 +19,9 @@ function releaseChecks(value: unknown): ReleaseCheckRecord[] | undefined {
 /** Malformed decisions never become an approval. Legacy decisions need no new fields. */
 export function parseApproval(value: unknown): ApprovalRecord | undefined {
   const raw = recordObject(value);
-  const optional = ['person', 'note', 'sdlc', 'license'];
+  const optional = ['person', 'note', 'sdlc', 'license', 'reviewCommit'];
   if (!raw || !stringFields(raw, ['role', 'by', 'at', 'digest'], optional)) return undefined;
+  if (raw.reviewCommit !== undefined && !FULL_SHA.test(raw.reviewCommit as string)) return undefined;
   if (raw.seq !== undefined && !isSeq(raw.seq)) return undefined;
   const base = raw.base === undefined ? undefined : recordObject(raw.base);
   if (raw.base !== undefined && (!base || Object.values(base).some((item) => typeof item !== 'string'))) {
