@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 export const WRITER_COORDINATION_DIRS = [
   'openspec/.sdlc/log.lock.writers', 'openspec/.sdlc/board.lock.writers', 'openspec/.sdlc/mandates.lock.writers',
+  'openspec/.sdlc/backlog.lock.writers',
 ];
 
 /**
@@ -16,7 +17,9 @@ export const STATE_FILES = [
   'openspec/.sdlc/hook-log.jsonl', 'openspec/.sdlc/log.lock',
   'openspec/.sdlc/log-spool/**',
   'openspec/.sdlc/team.json', 'openspec/.sdlc/board.json', 'openspec/.sdlc/board.lock',
-  'openspec/mandates.yaml', 'openspec/.sdlc/mandates.lock',
+  'openspec/mandates.yaml', 'openspec/.sdlc/mandates.lock', 'openspec/.sdlc/backlog.lock',
+  // The mandate ledger (B391) of the main working tree; a linked worktree keeps its own outside the project.
+  '.git/sdlc/mandates.jsonl',
 ];
 
 /** Actual flat writer tickets, including partial publications; only the two reserved directories are read. */

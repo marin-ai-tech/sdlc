@@ -164,6 +164,29 @@ function expandAfter(
   return keys;
 }
 
+function repeated<T>(values: T[]): T | undefined {
+  return values.find((value, index) => values.indexOf(value) !== index);
+}
+
+/**
+ * Two epics with one id, or two entries with one id in an epic, would make two items with the same source key and
+ * break `after` references; the plan refuses them, so nothing is written (B386).
+ */
+function refuseRepeatedIds(epics: Array<{ epic: { key: string }; file: string; keys: string[] }>, rootFile: string):
+  void {
+  const epicId = repeated(epics.map((entry) => entry.epic.key));
+  if (epicId !== undefined) {
+    throw new SdlcError('invalid_tickets', {
+      key: 'error.bmad_repeated_epic_id', params: { file: rootFile, id: epicId },
+    });
+  }
+  for (const { file, keys } of epics) {
+    const entryKey = repeated(keys);
+    if (entryKey === undefined) continue;
+    throw new SdlcError('invalid_tickets', { key: 'error.bmad_repeated_entry_id', params: { file, id: entryKey } });
+  }
+}
+
 function planFromTickets(root: string, start: string): BacklogImportPlan {
   const rootTicketsPath = fs.statSync(start).isFile() ? start : path.join(start, 'tickets.toml');
   if (!fs.existsSync(rootTicketsPath) || isSymlink(rootTicketsPath)) {
@@ -228,12 +251,18 @@ function planFromTickets(root: string, start: string): BacklogImportPlan {
     throw new SdlcError('no_bmad_artifacts', { key: 'error.no_bmad_artifacts_found' });
   }
 
-  const epicEntries = new Map<string, string[]>();
-  for (const epic of epicSpecs) {
-    const keys = epic.entries
+  const keyed = epicSpecs.map((epic) => ({
+    epic,
+    file: relativeTickets(epic.ticketsPath),
+    keys: epic.entries
       .map((e) => asNumber(e.id))
       .filter((id): id is number => id !== undefined)
-      .map((id) => `${epic.key}.${id}`);
+      .map((id) => `${epic.key}.${id}`),
+  }));
+  refuseRepeatedIds(keyed, relativeTickets(rootTicketsPath));
+
+  const epicEntries = new Map<string, string[]>();
+  for (const { epic, keys } of keyed) {
     epicEntries.set(epic.key, keys);
     if (epic.slug) epicEntries.set(epic.slug, keys);
   }

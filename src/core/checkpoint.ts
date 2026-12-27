@@ -1,8 +1,7 @@
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { git, headCommit, isGitRepo } from './git.js';
+import { git, headCommit, isGitRepo, spawnGit, spawnGitBytes } from './git.js';
 import { SdlcError } from './errors.js';
 import { hasProvenance, stripProvenance } from './license.js';
 import { isWithin } from './fs-utils.js';
@@ -85,8 +84,7 @@ function snapshotTree(top: string, include: string[]): { tree: string; ordinaryT
   const name = `sdlc-checkpoint-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const index = path.join(os.tmpdir(), name);
   const env = { ...process.env, GIT_INDEX_FILE: index };
-  const run = (args: string[]) => spawnSync('git', [...RAW, ...args],
-    { cwd: top, env, encoding: 'utf-8', maxBuffer: MAX_BUFFER });
+  const run = (args: string[]) => spawnGit(top, [...RAW, ...args], { env, maxBuffer: MAX_BUFFER });
   try {
     if (run(['add', '-A', '--', '.']).status !== 0) return undefined;
     const ordinary = run(['write-tree']);
@@ -103,7 +101,7 @@ function commitSnapshot(top: string, tree: string, message: string): string | un
   const head = headCommit(top);
   const args = ['commit-tree', '--no-gpg-sign', tree, ...(head ? ['-p', head] : []), '-m', message];
   const env = { ...process.env, ...IDENTITY };
-  const commit = spawnSync('git', args, { cwd: top, env, encoding: 'utf-8' });
+  const commit = spawnGit(top, args, { env });
   return commit.status === 0 ? commit.stdout.trim() : undefined;
 }
 
@@ -160,8 +158,7 @@ function projectPath(scope: CheckpointScope, rel: string): string {
 /** True when a file differs from HEAD only by the provenance line the CLI itself stamps on approval. */
 function onlyStamped(scope: CheckpointScope, rel: string): boolean {
   const file = path.join(scope.top, rel);
-  const head = spawnSync('git', [...RAW, 'cat-file', '--filters', `HEAD:${rel}`],
-    { cwd: scope.top, encoding: 'utf-8', maxBuffer: MAX_BUFFER });
+  const head = spawnGit(scope.top, [...RAW, 'cat-file', '--filters', `HEAD:${rel}`], { maxBuffer: MAX_BUFFER });
   if (head.status !== 0 || !fs.existsSync(file)) return false;
   const current = fs.readFileSync(file, 'utf-8');
   return hasProvenance(current) && unstamped(current) === unstamped(head.stdout);
@@ -192,8 +189,8 @@ function savedContent(scope: CheckpointScope, rel: string): Buffer | undefined {
   const root = path.resolve(scope.top, scope.prefix);
   const converted = checkpointReader(scope.top, scope.ref, root, root)(rel, 'converted');
   if (converted !== undefined) return Buffer.from(converted, 'utf8');
-  const blob = spawnSync('git', [...RAW, 'cat-file', '--filters', `${scope.ref}:${rel}`],
-    { cwd: scope.top, maxBuffer: MAX_BUFFER });
+  const blob = spawnGitBytes(scope.top, [...RAW, 'cat-file', '--filters', `${scope.ref}:${rel}`],
+    { maxBuffer: MAX_BUFFER });
   return blob.status === 0 ? blob.stdout : undefined;
 }
 

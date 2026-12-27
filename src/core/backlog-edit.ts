@@ -10,6 +10,7 @@ import {
   type BacklogItem,
 } from './backlog.js';
 import { assertUsableDependency } from './backlog-deps.js';
+import { withBacklogLock } from './backlog-lock.js';
 
 export interface BacklogEditInput {
   title?: string;
@@ -47,6 +48,10 @@ function validateEdit(input: BacklogEditInput): void {
 
 /** Refines an open item in place, without changing its section, status or position. */
 export function editBacklogItem(root: string, id: string, input: BacklogEditInput): BacklogItem {
+  return withBacklogLock(root, () => editItemLocked(root, id, input));
+}
+
+function editItemLocked(root: string, id: string, input: BacklogEditInput): BacklogItem {
   const backlog = readBacklog(root);
   const item = itemOrThrow(backlog, id);
   if (item.status === 'done' || item.status === 'dropped') {

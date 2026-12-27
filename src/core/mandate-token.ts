@@ -1,6 +1,7 @@
 /**
- * The mandate token (B382 review F3): `SDLC_MANDATE_TOKEN` is read once when the CLI starts and deleted from
- * `process.env`, so no process sdlc starts afterwards (the judge, verify checks, MCP runs, git and others) inherits it.
+ * The mandate token (B382 review F3): `SDLC_MANDATE_TOKEN` is read once when the CLI starts (`run()` in
+ * src/cli/index.ts) and deleted from `process.env`, so no process the CLI starts from `run()` afterwards (the judge,
+ * verify checks, MCP runs, git and others) inherits it. `sdlc hook` does not go through `run()` (D171).
  * `mandate move` and `mandate drop` read the taken value.
  */
 

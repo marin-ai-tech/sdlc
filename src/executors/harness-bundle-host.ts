@@ -2,7 +2,6 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
 import type { ClaimResult } from '../core/board.js';
 import { heartbeatClaim } from '../core/board.js';
 import { readBoard } from '../core/board-store.js';
@@ -11,7 +10,7 @@ import type { SdlcConfig } from '../core/config.js';
 import { SdlcError } from '../core/errors.js';
 import { isWithin } from '../core/fs-utils.js';
 import { appendLog } from '../core/log.js';
-import { git } from '../core/git.js';
+import { git, spawnGit } from '../core/git.js';
 import { FINGERPRINT_EXCLUDES } from '../core/lifecycle.js';
 import { exportItems, type TaskItem } from '../core/task-contract.js';
 import { checkResult, checkResultCore } from '../core/task-result.js';
@@ -263,8 +262,7 @@ export class HarnessBundleHost implements HarnessHost {
     const top = requiredGit(this.options.root, ['rev-parse', '--show-toplevel']);
     const prefix = requiredGit(this.options.root, ['rev-parse', '--show-prefix']);
     const env = { ...process.env, GIT_INDEX_FILE: path.join(directory, 'validation.index') };
-    const run = (args: string[]) => spawnSync('git', args,
-      { cwd: top, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const run = (args: string[]) => spawnGit(top, args, { env });
     if (run(['read-tree', commit]).status !== 0) refused('candidate fingerprint unavailable');
     for (const excluded of FINGERPRINT_EXCLUDES) {
       if (run(['--literal-pathspecs', 'rm', '-r', '--cached', '-q', '--ignore-unmatch', '--',

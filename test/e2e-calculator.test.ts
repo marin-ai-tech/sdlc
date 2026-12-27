@@ -236,13 +236,20 @@ describe('demo: a team builds a calculator with sdlc (every command)', { timeout
     // B382: Alice lets a named agent tidy E1 within bounds; the token goes to that agent alone.
     step('add-b5', 'backlog', 'agent', ['backlog', 'add', 'Roman numerals', '--epic', 'E1'], 'Another raw idea.');
     const granted = step('mandate-grant', 'backlog', 'alice', ['mandate', 'grant', '--agent', 'till-coordinator',
-      '--decision', 'move', '--decision', 'drop', '--epic', 'E1', '--count', '2', '--expires', '7d', '--json'],
-    'Alice grants the coordinator agent two moves or drops in E1 for a week; the token is shown once.');
+      '--decision', 'move', '--decision', 'drop', '--decision', 'epic-status', '--epic', 'E1', '--count', '3',
+      '--expires', '7d', '--json'],
+    'Alice grants the coordinator agent three moves, drops or epic statuses in E1 for a week; the token is shown once.');
     const coordinator = { SDLC_AGENT: 'till-coordinator', SDLC_MANDATE_TOKEN: granted.json().token as string };
     step('mandate-move', 'backlog', 'agent', ['mandate', 'move', 'B2', '--after', 'B3'],
       'The coordinator keeps percent after memory, under its mandate.', { env: coordinator });
     step('mandate-drop', 'backlog', 'agent', ['mandate', 'drop', 'B5', '--note', 'Not for the till either'],
       'The coordinator drops the raw idea; the log names the agent and the mandate.', { env: coordinator });
+    // B383: how the epic is going, from the coordinator under its mandate and from Alice herself.
+    step('mandate-epic-status', 'backlog', 'agent', ['mandate', 'epic-status', 'E1', '--state', 'on-track',
+      '--note', 'Three items open, none blocked'], 'The coordinator records how E1 is going, with the counts.',
+    { env: coordinator });
+    step('epic-status', 'backlog', 'alice', ['backlog', 'epic', 'status', 'E1', '--state', 'at-risk', '--note',
+      'Percent waits on rounding rules'], 'Alice sees a risk the counts do not show; both stay in the history.');
     step('mandate-list', 'backlog', 'bob', ['mandate', 'list'], 'The mandate is spent: no uses left.');
     step('mandate-revoke', 'backlog', 'alice', ['mandate', 'revoke', 'M1', '--note', 'Backlog tidy done'],
       'Alice ends the mandate.');

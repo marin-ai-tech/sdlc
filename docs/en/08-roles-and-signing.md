@@ -232,25 +232,39 @@ These controls make approval and role changes accountable. Branch protection and
 
 ### Mandates: the one bounded exception
 
-An agent never approves. One narrow exception exists for backlog order: a person may grant a mandate with
-`sdlc mandate grant`. With `roles.yaml`, only a product-owner may grant or revoke one. A mandate names one agent, the
-decisions `move` and/or `drop`, its epics, a count of 1 to 100 and an expiry of at most 30 days. The named agent then
-runs `sdlc mandate move` or `sdlc mandate drop` with the token the grant printed once.
+An agent never approves. One narrow exception exists for backlog order and epic status: a person may grant a mandate
+with `sdlc mandate grant`. With `roles.yaml`, only a product-owner may grant or revoke one. A mandate names one agent,
+one or more of the decisions `move`, `drop` and `epic-status`, its epics, a count of 1 to 100 and an expiry of at most
+30 days. The named agent then runs `sdlc mandate move`, `sdlc mandate drop` or `sdlc mandate epic-status` with the
+token the grant printed once.
 
 - Each use is logged with the mandate id, the person who granted it and the agent.
 - A move stays inside the mandate's epics at both ends: the item's epic and the epic it is moved into.
 - No mandate lets an agent approve, reject, waive, unlock tests, set a track or the license, answer a question,
-  apply a configuration or grant a mandate. `sdlc backlog move` and `sdlc backlog drop` stay a person's commands.
+  apply a configuration or grant a mandate. `sdlc backlog move`, `sdlc backlog drop` and
+  `sdlc backlog epic status` stay a person's commands.
+- An older sdlc that does not know `epic-status` reads a store that holds it as invalid and then refuses every
+  revoke. Everyone who revokes mandates needs an sdlc that knows `epic-status` before such a mandate is granted.
 - The store `openspec/mandates.yaml` is sdlc state: the hook refuses an agent's write to it.
-- Set the token in the environment of the one agent command that uses it, not on its command line (a command line
-  can reach plugin hooks and shell history) and not for a whole session (its sub-agents would inherit it).
-- sdlc takes the token out of its own environment when it starts, so the processes it starts (verify checks, the
-  judge, MCP runs) never see it.
-- An unreadable `openspec/mandates.yaml` refuses every grant, revoke, list and use, like an invalid one.
+- Pass the token as `SDLC_MANDATE_TOKEN` to the agent's mandate commands only. A launcher that starts the agent
+  for one task sets it for that process. An agent working through a shell puts it before the one command
+  (`SDLC_MANDATE_TOKEN=<token> sdlc mandate move …`); the token is then in the agent's transcript and in the
+  hook's input. In PowerShell, set `$env:SDLC_MANDATE_TOKEN` just before the command and remove it right after.
+- Never export the token for a whole session: its sub-agents and every process it starts would inherit it.
+- The sdlc CLI takes the token out of its own environment when it starts, so the processes it starts (verify
+  checks, the judge, MCP runs) never see it. `sdlc hook` starts another way and keeps the environment it was given.
+- An unreadable `openspec/mandates.yaml` refuses every grant, revoke, list and use. Retry, and find the process that
+  holds it open.
+- Each write of the store is also recorded in the mandate ledger `.git/sdlc/mandates.jsonl`, outside git history.
+  A revocation and a spent use stay, even when a revert, a checkout or a stash brings back an older store.
+- A store edited by hand is refused at use with `mandates_store_changed`. `sdlc mandate list` names what changed. If
+  every change is yours, grant or revoke with `--accept-store`; otherwise put back a copy sdlc wrote. Revocations
+  and spent uses in the ledger still hold.
+- A mandate missing from the store is listed as not in the store. Revoke it by id so it cannot come back.
 - **Limits**: a process that reads the agent's environment can use the token within the same bounds. The store is not
   signed: it is as strong as the executor registry. With `enforcement.mode: off` an agent can write the store, as it
-  can write approvals. A revocation holds in the checkout where it was made: reverting the commit that holds it
-  brings the mandate back. Revoke a mandate as soon as it is no longer needed.
+  can write approvals. The ledger is per machine: in another clone, a revocation holds once its commit arrives, and
+  reverting that commit there brings the mandate back. Revoke a mandate as soon as it is no longer needed.
 
 ## 📚 Terms
 

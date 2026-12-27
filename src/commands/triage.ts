@@ -3,6 +3,7 @@ import { printJson, reportFailure, line } from '../cli/output.js';
 import { addBacklogItem, readBacklog } from '../core/backlog.js';
 import { SdlcError } from '../core/errors.js';
 import { t } from '../core/i18n.js';
+import { plainText } from '../core/plain-text.js';
 
 /**
  * `sdlc triage intake` (B99): one alert JSON on stdin becomes a backlog item with
@@ -27,8 +28,9 @@ function invalidAlert(): SdlcError {
   );
 }
 
+/** One line of plain text, as an issue title is cleaned (src/core/plain-text.ts, B387 review F8). */
 function stripControls(value: string): string {
-  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  return plainText(value);
 }
 
 interface AlertInput {

@@ -1,9 +1,8 @@
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { warn } from '../cli/output.js';
 import { isWithin, toPosix } from '../core/fs-utils.js';
-import { isGitRepo } from '../core/git.js';
+import { isGitRepo, spawnGit } from '../core/git.js';
 import { t, type Locale } from '../core/i18n.js';
 import { FINGERPRINT_EXCLUDES } from '../core/lifecycle.js';
 
@@ -31,7 +30,7 @@ function underFingerprintExclude(root: string, target: string): boolean {
 
 /** True when git does not ignore `rel` inside `root`: `git check-ignore -q` exits 1 (0 is ignored, 128 an error). */
 function notIgnoredByGit(root: string, rel: string): boolean {
-  const result = spawnSync('git', ['check-ignore', '-q', '--', rel], { cwd: root, encoding: 'utf-8' });
+  const result = spawnGit(root, ['check-ignore', '-q', '--', rel]);
   return result.status === 1;
 }
 

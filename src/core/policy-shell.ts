@@ -32,22 +32,15 @@ export { WRITE_OPS } from './shell-writers.js';
  * Harness records only the CLI writes: per-change `.sdlc.yaml`, the project log, roles, the backlog, the inbox
  * of MCP results kept for the agent (`openspec/.sdlc/inbox/<id>.json`), the record of the accepted roles of the
  * agent team (`openspec/.sdlc/team.json`, B72), the executor registry (`openspec/executors.yaml`, B116) and the
- * task board with its lock (`openspec/.sdlc/board.json` / `board.lock`, B118a).
+ * task board with its lock (B118a), the mandates (B382) and their ledger in `.git/sdlc` (B391), the backlog lock.
  */
 // Case-insensitive: Windows and macOS file systems ignore case, so `OPENSPEC/Backlog.md` is the same file.
-export const STATE_FILE_WRITE =
-  new RegExp(
-    '\\.sdlc\\.yaml|\\.sdlc\\/(?:hook-)?log\\.jsonl|\\.sdlc\\/log-spool(?:\\/|\\b)|' +
-    '\\.sdlc\\/log\\.lock|\\.sdlc\\/team\\.json|' +
-    '\\.sdlc\\/board\\.(?:json|lock)|\\.sdlc\\/(?:inbox|plugins)(?:\\/|\\b)|' +
-    'openspec\\/(?:roles\\.yaml|executors\\.yaml|mandates\\.yaml|backlog\\.md)|\\.sdlc\\/mandates\\.lock', 'i',
-  );
 export const STATE_FILE = new RegExp(
   '(^|/)\\.sdlc\\.yaml$|^openspec/\\.sdlc/(?:hook-)?log\\.jsonl$|' +
-    '^openspec/\\.sdlc/(?:log\\.lock|team\\.json|board\\.json|board\\.lock|mandates\\.lock)$' +
-    '|^openspec/\\.sdlc/(?:log|board|mandates)\\.lock\\.writers(?:/.*)?$' +
+    '^openspec/\\.sdlc/(?:log\\.lock|team\\.json|board\\.json|board\\.lock|mandates\\.lock|backlog\\.lock)$' +
+    '|^openspec/\\.sdlc/(?:log|board|mandates|backlog)\\.lock\\.writers(?:/.*)?$' +
     '|^openspec/\\.sdlc/plugins(?:/.*)?$|^openspec/\\.sdlc/log-spool(?:/.*)?$' +
-    '|^openspec/\\.sdlc/inbox/[^/]+$' +
+    '|^openspec/\\.sdlc/inbox/[^/]+$|^\\.git/sdlc/mandates(?:-[0-9a-f]{16})?\\.jsonl$' +
     '|^openspec/(?:roles\\.yaml|executors\\.yaml|mandates\\.yaml|backlog\\.md)$',
   'i'
 );
@@ -55,7 +48,7 @@ export const STATE_FILE = new RegExp(
 export const BACKLOG_FILE = 'openspec/backlog.md';
 
 /** Folders that hold state files: openspec/, the change folders, openspec/.sdlc, the inbox, the log spool. */
-const STATE_FOLDER = new RegExp('^openspec(?:/changes(?:/archive)?(?:/[^/]+)?|' +
+const STATE_FOLDER = new RegExp('^\\.git/sdlc$|^openspec(?:/changes(?:/archive)?(?:/[^/]+)?|' +
   '/\\.sdlc(?:/inbox|/(?:log-spool|plugins)(?:/.*)?)?)?$', 'i');
 
 /** A root-relative path equal to or inside a protected state folder, including a trailing separator. */
@@ -234,7 +227,7 @@ function stateCandidates(root: string, glob: string, folders: boolean): string[]
   const files = [...FIXED_STATE_FILES, ...[...dirs].map((dir) => `${dir}/.sdlc.yaml`), ...inboxFiles(root),
     ...pluginFiles, spoolDir, ...spoolFiles, ...WRITER_COORDINATION_DIRS, ...writerCoordinationFiles(root)];
   if (!folders) return files;
-  return [...files, 'openspec', 'openspec/changes', 'openspec/.sdlc', INBOX_DIR, ...dirs];
+  return [...files, 'openspec', 'openspec/changes', 'openspec/.sdlc', '.git/sdlc', INBOX_DIR, ...dirs];
 }
 /** The state files and the folders that hold them. */
 const STATE_SET: ProtectedSet = { file: STATE_FILE, folder: STATE_FOLDER, candidates: stateCandidates };

@@ -1,7 +1,7 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { git as runGitPlain } from '../core/git.js';
+import { git as runGitPlain, spawnGitBytes } from '../core/git.js';
 import { isDirectory, isFile, readText, writeTextAtomic } from '../core/fs-utils.js';
 import { isGitPack, type GitPackConfig, type NpmPackConfig, type PackConfig, type PackSource } from './pack-config.js';
 import { LIMITS, unsafeSkillPath } from './vetting.js';
@@ -58,21 +58,30 @@ function firstLine(text: string): string {
   return (fatal ?? lines[0] ?? 'failed').slice(0, 200);
 }
 
-function spawn(cmd: string, args: string[], cwd: string, input?: string, extraEnv = {}): Run {
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '', ...extraEnv };
-  const options = { cwd, env, input, timeout: FETCH_MS, maxBuffer: 64 * 1024 * 1024, windowsHide: true };
-  const result = spawnSync(cmd, args, options);
+const QUIET_ENV = { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '' };
+
+function runOf(result: SpawnSyncReturns<Buffer>): Run {
   const stderr = result.error ? result.error.message : (result.stderr ?? Buffer.alloc(0)).toString('utf8');
   return { ok: result.status === 0, stdout: result.stdout ?? Buffer.alloc(0), stderr };
 }
 
-/** git with the pack's hooks, submodules and the `ext` transport switched off whatever the user's config says. */
+function spawn(cmd: string, args: string[], cwd: string, input?: string, extraEnv = {}): Run {
+  const env = { ...process.env, ...QUIET_ENV, ...extraEnv };
+  const options = { cwd, env, input, timeout: FETCH_MS, maxBuffer: 64 * 1024 * 1024, windowsHide: true };
+  return runOf(spawnSync(cmd, args, options));
+}
+
+/**
+ * git through sdlc's runner (src/core/git.ts, B395), with the pack's hooks, submodules and the `ext` transport
+ * switched off whatever the user's config says.
+ */
 function gitRun(cwd: string, args: string[], input?: string): Run {
   const hardened = [
     '-c', `core.hooksPath=${path.join(cwd, 'no-hooks')}`, '-c', 'core.fsmonitor=false',
     '-c', 'submodule.recurse=false', '-c', 'fetch.recurseSubmodules=false', '-c', 'protocol.ext.allow=never',
   ];
-  return spawn('git', [...hardened, ...args], cwd, input);
+  const env = { ...process.env, ...QUIET_ENV };
+  return runOf(spawnGitBytes(cwd, [...hardened, ...args], { env, input, timeout: FETCH_MS, windowsHide: true }));
 }
 
 function gitOk(cwd: string, args: string[], input?: string): Buffer {

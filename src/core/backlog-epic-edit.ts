@@ -1,6 +1,7 @@
 import { SdlcError } from './errors.js';
 import { oneLine, readBacklog, save, type BacklogEpic } from './backlog.js';
 import { parseEpicGranularity } from './backlog-granularity.js';
+import { withBacklogLock } from './backlog-lock.js';
 
 export interface EpicEditInput {
   title?: string;
@@ -27,6 +28,10 @@ function validateEpicEdit(input: EpicEditInput): void {
 
 /** Changes an epic's title or goal; items, their order and the order of epics stay as they are. */
 export function editEpic(root: string, id: string, input: EpicEditInput): BacklogEpic {
+  return withBacklogLock(root, () => editEpicLocked(root, id, input));
+}
+
+function editEpicLocked(root: string, id: string, input: EpicEditInput): BacklogEpic {
   const backlog = readBacklog(root);
   const epic = backlog.epics.find((entry) => entry.id === id);
   if (!epic) {

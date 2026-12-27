@@ -1,7 +1,7 @@
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isWithin } from './fs-utils.js';
+import { spawnGit } from './git.js';
 
 /** Git stores the link itself; include every link and target needed to reproduce the evaluated bytes. */
 export function coveredSnapshotPaths(root: string, includes: string[]): string[] | undefined {
@@ -42,8 +42,7 @@ export function checkpointReader(top: string, tree: string, root: string, givenR
   const entries = new Map<string, Entry | undefined>();
   const blobs = new Map<string, string | undefined>();
   const filteredBlobs = new Map<string, string | undefined>();
-  const run = (args: string[]) => spawnSync('git', args,
-    { cwd: top, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const run = (args: string[]) => spawnGit(top, args);
   const entry = (relative: string): Entry | undefined => {
     if (!entries.has(relative)) {
       const result = run(['--literal-pathspecs', 'ls-tree', '-z', tree, '--', relative]);
@@ -105,8 +104,7 @@ export function checkpointReader(top: string, tree: string, root: string, givenR
 /** Reapply Git's actual CRLF clean conversion before ident expansion, retaining the immutable raw tree. */
 function convertedIdent(top: string, oid: string, relative: string, content: string | undefined): string | undefined {
   if (content === undefined) return undefined;
-  const run = (args: string[], input?: string) => spawnSync('git', args,
-    { cwd: top, encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024 });
+  const run = (args: string[], input?: string) => spawnGit(top, args, { input });
   const autocrlf = run(['config', '--bool', 'core.autocrlf']);
   const ident = run(['check-attr', '-z', 'ident', '--', relative]);
   if (autocrlf.stdout.trim() !== 'true' || ident.stdout.split('\0')[2] !== 'set') return undefined;

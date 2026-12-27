@@ -37,6 +37,7 @@ import {
   backlogStart,
 } from '../commands/backlog.js';
 import { mandateDrop, mandateGrant, mandateList, mandateMove, mandateRevoke } from '../commands/mandate.js';
+import { backlogEpicStatus, mandateEpicStatus } from '../commands/epic-status.js';
 import { takeMandateToken } from '../core/mandate-token.js';
 import { backlogImportIssues } from '../commands/backlog-import.js';
 import { rolesCheck, rolesMigrate, rolesWho } from '../commands/roles.js';
@@ -183,6 +184,11 @@ export function buildProgram(): Command {
     .option('--clear-goal', 'remove the goal of the epic')
     .option('--json', 'output JSON')
     .action((id, opts) => backlogEpicEdit(id, opts));
+  epic.command('status <E-id>').description(cmdDesc('cmd.backlog.epic.status'))
+    .option('--state <state>', 'on-track | at-risk | blocked')
+    .option('--note <text>', 'what the assessment rests on')
+    .option('--json', 'output JSON')
+    .action((id, opts) => backlogEpicStatus(id, opts));
   backlog.command('add <title>').description(cmdDesc('cmd.backlog.add'))
     .option('--epic <E-id>', 'parent epic id')
     .option('--kind <kind>', 'kind of change')
@@ -251,14 +257,16 @@ export function buildProgram(): Command {
   const mandate = program.command('mandate').description(cmdDesc('cmd.mandate'));
   mandate.command('grant').description(cmdDesc('cmd.mandate.grant'))
     .option('--agent <name>', 'the agent the mandate names')
-    .option('--decision <move|drop>', 'a decision the mandate allows (repeatable)', collect, [] as string[])
+    .option('--decision <move|drop|epic-status>', 'a decision the mandate allows (repeatable)', collect, [] as string[])
     .option('--epic <E-id>', 'an epic the mandate covers (repeatable)', collect, [] as string[])
-    .option('--count <n>', 'how many moves and drops the mandate allows, 1 to 100')
+    .option('--count <n>', 'how many uses the mandate allows, 1 to 100')
     .option('--expires <when>', '24h, 7d or an ISO time, at most 30 days ahead')
+    .option('--accept-store', 'accept a mandates file changed outside sdlc, after reading what changed')
     .option('--json', 'output JSON')
     .action((opts) => mandateGrant(opts));
   mandate.command('revoke <M-id>').description(cmdDesc('cmd.mandate.revoke'))
     .option('--note <text>', 'reason for revoking')
+    .option('--accept-store', 'accept a mandates file changed outside sdlc, after reading what changed')
     .option('--json', 'output JSON')
     .action((id, opts) => mandateRevoke(id, opts));
   mandate.command('list').description(cmdDesc('cmd.mandate.list'))
@@ -275,6 +283,11 @@ export function buildProgram(): Command {
     .option('--note <text>', 'reason for dropping')
     .option('--json', 'output JSON')
     .action((id, opts) => mandateDrop(id, opts));
+  mandate.command('epic-status <E-id>').description(cmdDesc('cmd.mandate.epic-status'))
+    .option('--state <state>', 'on-track | at-risk | blocked')
+    .option('--note <text>', 'what the assessment rests on')
+    .option('--json', 'output JSON')
+    .action((id, opts) => mandateEpicStatus(id, opts));
   const defer = program.command('defer').description(cmdDesc('cmd.defer'));
   defer.command('add <title>').description(cmdDesc('cmd.defer.add'))
     .option('--why <text>', 'reason for deferring')

@@ -358,6 +358,7 @@ Use these commands to manage the backlog:
 |---|---|
 | `sdlc backlog epic add <title> [--goal] [--granularity package\|feature\|small] [--source-type --source-ref]` | Add an epic, with the owner's chosen size and its source. |
 | `sdlc backlog epic edit <E-id> [--title --goal --clear-goal --granularity]` | Change its title, goal or remembered size, never its order. |
+| `sdlc backlog epic status <E-id> --state <on-track\|at-risk\|blocked> [--note <text>]` | Record how the epic is going with the item counts of that moment; person only. `backlog list --json` shows the latest as `status` and every one as `statusHistory`. |
 | `sdlc backlog add <title> [--epic --kind --risk --outcome --accept --depends --source-type --source-ref --allow-duplicate]` | Add an item. |
 | `sdlc backlog list [--epic --status --ready]` | List items. |
 | `sdlc backlog next` | Show the next ready item. |
@@ -365,10 +366,11 @@ Use these commands to manage the backlog:
 | `sdlc backlog start <B-id> [--change <id>]` | Create a change and draft `intent.md`; mark the item `in-progress`. |
 | `sdlc backlog move <B-id> (--top | --before <B-id> | --after <B-id> | --epic <E-id>)` | Move an item; person only. |
 | `sdlc backlog drop <B-id> --note <text>` | Drop an item; person only. |
-| `sdlc mandate grant --agent <name> --decision <move|drop> --epic <E-id> --count <n> --expires <when>` | Let one agent move or drop items of these epics; person only; prints the token once. |
+| `sdlc mandate grant --agent <name> --decision <move|drop|epic-status> --epic <E-id> --count <n> --expires <when>` | Let one agent move or drop items of these epics, or record their status; person only; prints the token once. |
 | `sdlc mandate revoke <M-id> [--note <text>]` | End a mandate at once; person only. |
 | `sdlc mandate list [--json]` | List mandates with their bounds, count left and state. |
 | `sdlc mandate move <B-id> …`, `sdlc mandate drop <B-id> --note <text>` | The named agent, with `SDLC_MANDATE_TOKEN`, moves an open item of a covered epic within the covered epics, or drops one. |
+| `sdlc mandate epic-status <E-id> --state <state> [--note <text>]` | The named agent, with `SDLC_MANDATE_TOKEN`, records how a covered epic is going; one use. |
 | `sdlc backlog done <B-id> --note <text>` | Mark an item done by hand; note required. |
 | `sdlc backlog import --issues` | Import GitHub issues as described below. |
 

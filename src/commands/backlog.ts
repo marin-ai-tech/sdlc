@@ -1,4 +1,5 @@
-import { loadProject } from '../cli/context.js';
+import { loadProject, type ProjectContext } from '../cli/context.js';
+import { withBacklogLock } from '../core/backlog-lock.js';
 import { line, printJson, reportFailure } from '../cli/output.js';
 import { bar } from '../cli/progress.js';
 import { emitNextHint, resolveNext } from '../cli/next-hint.js';
@@ -34,6 +35,7 @@ import { createChange } from './changes.js';
 import { t } from '../core/i18n.js';
 import { editBacklogItem } from '../core/backlog-edit.js';
 import { editEpic } from '../core/backlog-epic-edit.js';
+import type { EpicStatus } from '../core/backlog-epic-status.js';
 
 type Options = Record<string, unknown> & { json?: boolean };
 
@@ -198,6 +200,12 @@ function printListTable(items: ReturnType<typeof readBacklog>['items']): void {
   line(formatted);
 }
 
+/** The latest assessment of an epic and every one so far, oldest first (B383); nothing for an epic without one. */
+function epicStatusFields(history: EpicStatus[] | undefined): { status?: EpicStatus; statusHistory?: EpicStatus[] } {
+  if (!history?.length) return {};
+  return { status: history[history.length - 1], statusHistory: history };
+}
+
 export function backlogList(opts: Options): void {
   try {
     const ctx = loadProject();
@@ -220,6 +228,7 @@ export function backlogList(opts: Options): void {
         goal: epic.goal,
         ...(epic.source ? { source: epic.source } : {}),
         ...counts,
+        ...epicStatusFields(epic.statusHistory),
       }));
     if (opts.json) {
       printJson({ epics, items, harness: ctx.stamp });
@@ -236,6 +245,7 @@ export function backlogList(opts: Options): void {
         const total = epic.open + epic.inProgress + done;
         epicBar = `  ${bar(done, total)}  ${done}/${total}`;
       }
+      if ('status' in epic && epic.status) epicBar += `  ${epic.status.state}`;
       const heading = epic.id === 'Unassigned' ? t('backlog.unassigned') : `${epic.id} ${epic.title}`;
       line(`${heading}${epicBar}`.trim());
       if (section.length) {
@@ -329,33 +339,9 @@ function draftIntent(item: ReturnType<typeof addBacklogItem>): string {
 export function backlogStart(id: string, opts: Options): void {
   try {
     const ctx = loadProject();
-    const item = readBacklog(ctx.root).items.find(entry => entry.id === id);
-    if (!item) throw new SdlcError('unknown_backlog_item', { key: 'error.unknown_backlog_item_x', params: { id: id } });
-    if (item.status !== 'open') throw new SdlcError(
-      'invalid_transition',
-      { key: 'error.x_is_x', params: { id: id, item_status: item.status } }
-    );
-    if (!item.ready) {
-      const missing = [...item.missing, ...item.blockedBy];
-      throw new SdlcError(
-        'backlog_item_not_ready',
-        { key: 'error.x_is_not_ready_x', params: { id: id, p2: missing.join(', ') } }
-      );
-    }
-    const derived = item.title.toLowerCase().normalize('NFKD')
-      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const changeId = text(opts.change) ?? (/[a-z]/.test(derived) ? derived : id.toLowerCase());
-    try {
-      assertValidChangeId(changeId);
-    } catch {
-      throw new SdlcError('invalid_change_name',
-        { key: 'error.change_name_x_must_be_lowercase_kebab_case_lette', params: { id: changeId } },
-        { key: 'fix.change_id_option' });
-    }
-    const { dir } = createChange(changeId, { kind: item.kind, risk: item.risk,
-      sourceType: 'backlog', sourceRef: id });
-    writeTextAtomic(path.join(dir, 'intent.md'), draftIntent(item));
-    const started = setBacklogStatus(ctx.root, id, 'in-progress', { change: changeId });
+    // The check, the change folder and the status are one step under the backlog lock (B385 review F1, F3): a busy
+    // lock refuses before anything is written, and the item cannot change between its check and its start.
+    const { started, changeId, dir } = withBacklogLock(ctx.root, () => startItem(ctx, id, opts));
     appendLog(ctx.root, ctx.config, { event: 'backlog.started', change: changeId,
       by: formatIdentity(gitIdentity(ctx.root)), detail: id }, ctx.stamp);
     const state = readChangeState(dir);
@@ -370,4 +356,36 @@ export function backlogStart(id: string, opts: Options): void {
   } catch (error) {
     reportFailure(error, opts.json);
   }
+}
+
+function startItem(ctx: ProjectContext, id: string, opts: Options):
+  { started: ReturnType<typeof setBacklogStatus>; changeId: string; dir: string } {
+  const item = readBacklog(ctx.root).items.find(entry => entry.id === id);
+  if (!item) throw new SdlcError('unknown_backlog_item', { key: 'error.unknown_backlog_item_x', params: { id: id } });
+  if (item.status !== 'open') throw new SdlcError(
+    'invalid_transition',
+    { key: 'error.x_is_x', params: { id: id, item_status: item.status } }
+  );
+  if (!item.ready) {
+    const missing = [...item.missing, ...item.blockedBy];
+    throw new SdlcError(
+      'backlog_item_not_ready',
+      { key: 'error.x_is_not_ready_x', params: { id: id, p2: missing.join(', ') } }
+    );
+  }
+  const derived = item.title.toLowerCase().normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const changeId = text(opts.change) ?? (/[a-z]/.test(derived) ? derived : id.toLowerCase());
+  try {
+    assertValidChangeId(changeId);
+  } catch {
+    throw new SdlcError('invalid_change_name',
+      { key: 'error.change_name_x_must_be_lowercase_kebab_case_lette', params: { id: changeId } },
+      { key: 'fix.change_id_option' });
+  }
+  const { dir } = createChange(changeId, { kind: item.kind, risk: item.risk,
+    sourceType: 'backlog', sourceRef: id });
+  writeTextAtomic(path.join(dir, 'intent.md'), draftIntent(item));
+  const started = setBacklogStatus(ctx.root, id, 'in-progress', { change: changeId });
+  return { started, changeId, dir };
 }

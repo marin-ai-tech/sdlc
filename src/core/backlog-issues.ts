@@ -1,4 +1,5 @@
 import type { Backlog, BacklogItemInput } from './backlog.js';
+import { plainText } from './plain-text.js';
 
 /**
  * The GitHub issue link of a backlog item (B93): the `- **Issue**: GH-<n>` field. The `list_issues` answer is
@@ -26,9 +27,9 @@ export function issueNumber(ref: string | undefined): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
-/** One line: control characters become spaces, runs of whitespace collapse, ends trimmed. */
+/** One line of plain text: what is not plain text becomes a space (src/core/plain-text.ts, B387). */
 function cleanTitle(title: string): string {
-  return title.replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return plainText(title);
 }
 
 /** One entry of `list_issues`; undefined when it does not parse, is not open or is a pull request. */

@@ -80,7 +80,7 @@ These files hold project configuration, change records and generated state.
 | `openspec/explorations/<slug>.md` | agent + people | optional research and pressure test before intent; a change cites it with `--source-type exploration --source-ref openspec/explorations/<slug>.md` |
 | `openspec/deferred-work.md` | team | registry of deferred decisions and findings (`D<n>`) |
 | `openspec/roles.yaml` | people (maintainers) | optional: people (emails, SSH signing keys, chat handles per channel), roles, separation rules, signing mode; agents cannot edit it |
-| `openspec/backlog.md` | people + CLI (agents only through the CLI; the hook denies their direct edits) | ordered backlog of planned changes: epics `E<n>` and items `B<n>` (one item = one future OpenSpec change); ids never reused; file order is priority; readiness is computed (outcome, acceptance, dependencies done), never stored; an item may link a GitHub issue (`Issue: GH-<n>`) or carry the source `alert:<id>` |
+| `openspec/backlog.md` | people + CLI (agents only through the CLI; the hook denies their direct edits) | ordered backlog of planned changes: epics `E<n>` and items `B<n>` (one item = one future OpenSpec change); ids never reused; file order is priority; readiness is computed (outcome, acceptance, dependencies done), never stored; an item may link a GitHub issue (`Issue: GH-<n>`) or carry the source `alert:<id>`; every field the CLI writes is one line of plain text (no control, bidi or invisible format character, `src/core/plain-text.ts`) |
 | `openspec/changes/<id>/sources/bmad/` | importer | retained BMAD source artifacts for an imported change |
 | `openspec/schemas/sdlc/**` | harness → OpenSpec | schema and artifact templates |
 | `openspec/changes/<id>/{intent,proposal,design,plan,tasks}.md`, `specs/**` | agent + people | artifacts (OpenSpec format) |
@@ -91,11 +91,12 @@ These files hold project configuration, change records and generated state.
 | `…/release.md` | agent | changelog, rollout per environment, control bands, rollback |
 | `openspec/.sdlc/manifest.json` | harness | sha256 of the generated files (edits by people are not overwritten), the sdlc version and the license they were created under |
 | `openspec/.sdlc/log.jsonl` | **CLI only** | project log: setup, gate decisions, verify runs, archives, license changes, hook denials; each line has `sdlc` (the version) and `license` |
-| `openspec/.sdlc/log.lock`, `board.lock` and their `.writers` folders | **CLI only** | writer locks and the shared ownership fence; kept out of Git through `.git/info/exclude` |
+| `openspec/.sdlc/log.lock`, `board.lock`, `backlog.lock` and their `.writers` folders | **CLI only** | writer locks and the shared ownership fence; kept out of Git through `.git/info/exclude` |
 | `openspec/.sdlc/log-spool/` | **CLI only** | log records that could not take a busy writer lock; the next writer appends them; kept out of Git; the hook refuses agent writes |
 | `openspec/.sdlc/plugins/` | **CLI only** | runtime plugin registry, acceptance records, per-plugin stores, receipts and pending events ([plugins](33-plugins.md)) |
 | `openspec/.sdlc/board.json`, `openspec/executors.yaml`, `openspec/.sdlc/team.json` | **CLI only** (the registry: a person) | the task board, the executor registry and the agent team record |
 | `openspec/mandates.yaml`, `openspec/.sdlc/mandates.lock` | **CLI only** (`sdlc mandate`) | backlog mandates a person granted to named agents, with token digests and counts left, and their writer lock |
+| `.git/sdlc/mandates.jsonl` | **CLI only** (`sdlc mandate`), outside git history | the mandate ledger: grants, revocations, spent and returned uses and the digest of each store the CLI wrote; it wins over the store |
 | `docs/context/<name>.md` | people; `sdlc context pull` for `context.sources` | context packs with a header (owner, source, updated, fresh_days, stages); in git and reviewed like any file |
 | `.git/sdlc/outbox/` | **CLI only** | events waiting for delivery, never committed; also the comment and the close of a linked GitHub issue |
 | `REVIEW.md` | team | review policy (created once) |
@@ -168,6 +169,20 @@ Mechanics:
   `fingerprint_unavailable` (`src/core/verify-reason.ts`). The rule holds when every required check and required MCP
   check passed, the run was not partial and at least one check ran. JSON, the stored record, the text, the verify
   gate, the stop-hook detail and the next hint then name the fingerprint instead of asking to fix the code.
+- **One git runner** (`src/core/git.ts`, rules in `src/core/git-settings.ts`). sdlc starts git only there. An
+  agent can write the repository's own git config and `.git/info/attributes`, so every git process runs without a
+  file monitor, hooks, signature checks in `git log`, external diff or textconv. Hooks defined in config are
+  switched off per event, and these settings go after a caller's own, so they win. A filter driver of the
+  repository's config is emptied and not required, and so is one of a committed nested repository, which git
+  status runs git in. A signature program set there is replaced by the person's global one or by git's default.
+  Drivers of the global or system config, such as git-lfs, are kept: they are outside the project, and without them
+  a gate checkpoint would hold large files whole. When the repository's config defines a git-lfs extension, every
+  driver is emptied. A listing of these settings that fails refuses the command. Commands that only read settings
+  run with the file monitor off and the rest as it is. Only `sdlc init` and `sdlc layout`, which write the person's
+  history, run with the repository's settings. The settings and nested repositories are read once per folder in a
+  process, from the repository's own index. Limits: a git too old to say where a setting comes from has every filter
+  driver emptied. A nested repository that only a temporary index holds keeps its drivers; no command sdlc runs on
+  such an index enters it. Fetching keeps the repository's transport settings.
 - **Verify run records** (`src/core/verify-runs.ts`). Every `sdlc verify` run appends `verify.started` before its
   first check and `verify.passed` or `verify.failed` after its last, both with the same `run.id`. The start goes to
   the project log only, not to the change history in `.sdlc.yaml` and not to the event outbox. Receivers and the
@@ -674,25 +689,76 @@ most `max_risk`, the kind in `kinds` when given; export and check-result share i
 mandate records:
 
 - one agent and its epics;
-- the decisions `move` and/or `drop`;
+- the decisions `move`, `drop` and `epic-status`, one or more;
 - a count of 1 to 100 and the count left;
 - an expiry at most 30 days ahead;
 - the SHA-256 of a token that `mandate grant` prints once (`src/core/tokens.ts`, shared with the executor and MCP
   HTTP tokens).
 
 The store is parsed at the boundary. Only a missing store is empty; an unreadable or invalid one refuses every use
-with `mandates_invalid`, and `writeMandates` parses its own output before writing. `grant` and
-`revoke` are in `HUMAN_COMMANDS` and need a product-owner with `roles.yaml`. `mandate move` and `mandate drop`
-(`src/commands/mandate.ts`) refuse a person. `src/core/mandate-token.ts` takes `SDLC_MANDATE_TOKEN` when the CLI
-starts (`run()` in `src/cli/index.ts`) and deletes it from `process.env`, so no process sdlc starts inherits it.
-For an agent the commands take `openspec/.sdlc/mandates.lock` (in the local git exclude, inspected by doctor) and
-match the agent name and the taken token in constant time. They check the state, the decision, the count and the
-epic. A move must also end in a covered epic, and the item must be open. They spend one count before the backlog
-change. A change that fails gives it back only when `openspec/backlog.md` is byte-identical to its state before, so
-a change written before a later step failed stays counted. Then they log `backlog.moved` or `backlog.dropped` with
-`mandate: { id, grantedBy }`.
-The fallback agent name `agent` never matches. The backlog itself takes no lock: a person's `backlog` command at the
-same moment is not ordered with a mandated use, so an item started in between can still be dropped.
+with `mandates_invalid`, and `writeMandates` parses its own output before writing. An unreadable store has its own
+message. `grant` and
+`revoke` are in `HUMAN_COMMANDS` and need a product-owner with `roles.yaml`. `mandate move`, `mandate drop`
+(`src/commands/mandate.ts`) and `mandate epic-status` (`src/commands/epic-status.ts`) refuse a person. `src/core/mandate-token.ts` takes `SDLC_MANDATE_TOKEN` when the CLI
+starts (`run()` in `src/cli/index.ts`) and deletes it from `process.env`, so no process the CLI starts inherits it.
+`sdlc hook` enters through `bin/sdlc.js` without `run()` and keeps the environment it was given.
+For an agent the commands take `openspec/.sdlc/mandates.lock` and match the agent name and the taken token in
+constant time. The lock is in the local git exclude when git allows it, and doctor inspects it. They check the
+state, the decision, the count and the epic. A move must also end in a covered epic, and the item must be open.
+They spend one count before the backlog change and log `backlog.moved` or `backlog.dropped` with
+`mandate: { id, grantedBy }`. A change that fails gives the count back only when `openspec/backlog.md` is
+byte-identical to its state before. A change written before a later step failed stays counted and is logged with
+the mandate. A revoke note is trimmed and must be plain text (`src/core/plain-text.ts`).
+The fallback agent name `agent` never matches. A use holds the backlog lock, taken after the mandates lock, from its
+check to its change, so a person's `backlog` command at the same moment waits for it.
+
+**Mandate ledger.** Each CLI write of the store first appends what it records to
+`<git common dir>/sdlc/mandates.jsonl` (`src/core/mandate-ledger.ts`). It records a grant with its count and the
+digest of its fixed fields, a revocation, and a spent or returned use. Each record holds the SHA-256 of the store
+it writes. The ledger is outside git history, so a revert, a checkout or a stash does not change it. It wins over
+the store: a mandate it records as revoked is revoked, and a mandate has no more left than its count minus its
+spent uses. The worktrees of one repository share the ledger. A project in a subfolder of its repository has its
+own file, named after its folder. The folder is named as the disk names it, so a link to the project or a Windows
+short name finds the same file. sdlc finds the ledger without the agent's `GIT_DIR`-like variables. When git
+cannot name the git directory, every mandate command refuses with `mandates_ledger_unavailable`.
+
+A store whose digest is none the CLI wrote was changed outside sdlc. A use refuses with `mandates_store_changed`. A
+person's grant or revoke refuses too and names the mandates the ledger has no grant for and those whose fixed fields
+differ. With `--accept-store` the person accepts the store, and the ledger starts those mandates as they are. A
+mandate the ledger holds but the store lacks is listed as not in the store, and a revoke of its id is recorded in
+the ledger alone. A new mandate's id is new to the store and to the ledger. A line that is not a record refuses
+every mandate; a last line without its newline is an append cut short and is dropped. The ledger is per machine.
+A project without a ledger of its own takes the store as it is only when `<git common dir>/sdlc` holds no other
+ledger, as in a fresh clone. When it holds one, git may name another top for the project, for example through
+`core.worktree`. A store with mandates then counts as changed, and every mandate in it as not granted here, until a
+person accepts it. Accepting starts a new ledger, which does not hold the other ledger's revocations. A known limit
+remains. An agent can write a `commondir` file into `.git`, or a `.git` into a subfolder project. Either moves the
+whole ledger folder. sdlc then finds no ledger at all and takes the store as it is. A revoked mandate can then be
+used again.
+The hook guards the ledger and `.git/sdlc` of a project at the top of its repository. In a linked worktree or a
+subfolder project the ledger is outside the project folder, where the hook does not reach.
+
+**Backlog lock.** Every command that changes `openspec/backlog.md` reads, checks and saves it while holding
+`openspec/.sdlc/backlog.lock` (`src/core/backlog-lock.ts`). Two additions with one source at the same moment make
+one epic or item and refuse the other with its duplicate code; no id is given twice or lost. A writer that waits
+more than 10 seconds is refused with `writer_locked` and writes nothing. The lock is re-entrant within one process,
+is a state file the hook guards, sits in the local git exclude when git allows it, and doctor inspects it.
+One use of a mandate (the check, the spent count, the refund and the record of a change that stands) is in
+`src/commands/mandate-use.ts`, shared by move, drop and epic status.
+
+**Epic status.** How an epic is going is kept as `Status:` lines under the epic heading in `openspec/backlog.md`
+(`src/core/backlog-epic-status.ts`), oldest first. Each line holds:
+
+- the state: `on-track`, `at-risk` or `blocked`;
+- the time and the author;
+- the mandate id, for an agent's assessment;
+- the item counts of that moment by status;
+- an optional plain-text note.
+
+Author and note are JSON strings. Only a line in the exact form sdlc writes, before the epic's first `###` heading,
+is an assessment; any other line is kept as written. `backlog epic status` is a person's command in
+`HUMAN_COMMANDS` and needs a product-owner with `roles.yaml`. `mandate epic-status` (`src/commands/epic-status.ts`) is the agent's, under a mandate that allows
+`epic-status` over that epic; it spends one count and changes no item. Both log `backlog.epic.status`.
 
 Market state and request receipts are parsed with other `board.json` fields at the boundary.
 `board-market.ts` settles elapsed auctions during locked board commands and logs one award or expiry.

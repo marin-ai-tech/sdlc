@@ -15,6 +15,8 @@ export const DECISION_ROLES = {
   'backlog drop': 'product-owner',
   'mandate grant': 'product-owner',
   'mandate revoke': 'product-owner',
+  // How an epic is going is the product owner's assessment, the same split as backlog move (B383).
+  'backlog epic status': 'product-owner',
 } as const;
 
 export type RoleDecision = keyof typeof DECISION_ROLES;

@@ -5,6 +5,7 @@
  */
 import { CHANGE_KINDS, RISK_LEVELS, type ChangeKind, type RiskLevel } from './change-state.js';
 import { isEpicGranularity } from './backlog-granularity.js';
+import { parseEpicStatusLine, renderEpicStatusLine } from './backlog-epic-status.js';
 import {
   BACKLOG_STATUSES,
   UNASSIGNED,
@@ -50,6 +51,8 @@ interface ParseState {
   kept: KeptDocument;
   /** Where the next line the model does not hold is kept: the preamble, a section, an epic or an item. */
   owner: string[];
+  /** Still in the lines right under an epic heading, before any `###` heading: where `Status:` lines count. */
+  epicHead: boolean;
 }
 
 function refresh(backlog: Backlog): void {
@@ -76,6 +79,7 @@ function parseEpicHeading(line: string, index: number, state: ParseState): boole
   const epic: BacklogEpic = { id, title: match[2], line: index + 1 };
   state.epic = id;
   state.current = undefined;
+  state.epicHead = true;
   state.backlog.epics.push(epic);
   state.owner = keepEpic(epic);
   return true;
@@ -120,6 +124,7 @@ function parseItemHeading(line: string, index: number, state: ParseState): boole
     missing: [],
   };
   state.current = item;
+  state.epicHead = false;
   state.backlog.items.push(item);
   state.acceptance = false;
   state.owner = keepItem(item, known ? undefined : statusText);
@@ -186,6 +191,11 @@ function handleGoalLine(line: string, state: ParseState): boolean {
   const granularity = /^Granularity: (.+)$/.exec(line);
   const size = granularity && isEpicGranularity(granularity[1]) ? granularity[1] : undefined;
   const epic = state.backlog.epics.find((entry) => entry.id === state.epic);
+  const status = state.epicHead ? parseEpicStatusLine(line) : undefined;
+  if (epic && status) {
+    epic.statusHistory = [...(epic.statusHistory ?? []), status];
+    return true;
+  }
   if (!state.epic || !epic || (!goal && !source && !size)) {
     return false;
   }
@@ -245,6 +255,7 @@ function handleLine(line: string, index: number, state: ParseState): void {
   }
   if (line.startsWith('### ')) {
     state.current = undefined;
+    state.epicHead = false;
     state.owner.push(line);
     return;
   }
@@ -265,6 +276,7 @@ export function parseBacklogText(text: string): Backlog {
     acceptance: false,
     kept,
     owner: kept.preamble,
+    epicHead: false,
   };
   for (const [index, line] of text.split(/\r?\n/).entries()) {
     handleLine(line, index, state);
@@ -342,6 +354,7 @@ function renderSectionLines(
   if (epic?.granularity) {
     lines.push(`Granularity: ${epic.granularity}`);
   }
+  lines.push(...(epic?.statusHistory ?? []).map(renderEpicStatusLine));
   lines.push(...extra);
   const sectionItems = backlog.items.filter((item) => item.epic === epic?.id);
   for (const item of sectionItems) {

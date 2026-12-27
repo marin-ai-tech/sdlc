@@ -1,6 +1,7 @@
 import { loadProject } from '../cli/context.js';
 import { line, printJson, reportFailure } from '../cli/output.js';
 import { addBacklogItem, readBacklog } from '../core/backlog.js';
+import { withBacklogLock } from '../core/backlog-lock.js';
 import { missingIssueItems, parseIssueList, type ListedIssue } from '../core/backlog-issues.js';
 import { SdlcError } from '../core/errors.js';
 import { formatIdentity, gitIdentity } from '../core/git.js';
@@ -58,8 +59,9 @@ export async function backlogImportIssues(opts: { issues?: boolean; json?: boole
       );
     }
     const listed = await listOpenIssues(issuesServer(ctx.config.mcp?.servers, issues), issues);
-    const added = missingIssueItems(readBacklog(ctx.root), listed)
-      .map((input) => addBacklogItem(ctx.root, input));
+    // The check for issues already linked and the additions are one step under the backlog lock (B385 review F2).
+    const added = withBacklogLock(ctx.root, () => missingIssueItems(readBacklog(ctx.root), listed)
+      .map((input) => addBacklogItem(ctx.root, input)));
     appendLog(ctx.root, ctx.config, {
       event: 'backlog.imported',
       by: formatIdentity(gitIdentity(ctx.root)),

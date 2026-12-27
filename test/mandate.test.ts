@@ -76,20 +76,10 @@ function code(result: ReturnType<typeof runCli>): string {
   return result.json().status[0].code as string;
 }
 
-/**
- * Moves one mandate's expiry a minute into the past, as time would. The store's format (design.md, decision 3): a
- * `mandates:` list whose entries carry `id:` and `expires:` (an ISO time) lines.
- */
-function expireInStore(root: string, id: string): void {
-  const store = path.join(root, 'openspec', 'mandates.yaml');
-  const lines = fs.readFileSync(store, 'utf8').split('\n');
-  const start = lines.findIndex((line) => new RegExp(`\\bid: ['"]?${id}['"]?\\s*$`).test(line));
-  expect(start, `mandate ${id} in the store`).toBeGreaterThanOrEqual(0);
-  const offset = lines.slice(start).findIndex((line) => /^\s*expires:/.test(line));
-  expect(offset, `expires of ${id}`).toBeGreaterThan(0);
-  const past = new Date(Date.now() - 60000).toISOString();
-  lines[start + offset] = lines[start + offset].replace(/expires:.*/, `expires: '${past}'`);
-  fs.writeFileSync(store, lines.join('\n'));
+/** Blocks until the clock passes `at` (ms since the epoch). */
+function waitUntil(at: number): void {
+  const left = at - Date.now();
+  if (left > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, left);
 }
 
 /** Every file under openspec/, as text, to prove a token is nowhere on disk. */
@@ -276,8 +266,10 @@ describe('B382 an agent with the name and the token moves and drops within the m
     expect(p.agent(single.token)(['mandate', 'move', a, '--top', '--json']).code).toBe(0);
     const spent = p.agent(single.token)(['mandate', 'move', b, '--top', '--json']);
     expect(code(spent)).toBe('mandate_spent');
-    const short = grant(p.cli, [e5], ['--expires', '1h']);
-    expireInStore(p.root, short.id);
+    // B391: a hand-edited store is refused as edited, so the mandate reaches its expiry by time, not by an edit.
+    const expiry = Date.now() + 8000;
+    const short = grant(p.cli, [e5], ['--expires', new Date(expiry).toISOString()]);
+    waitUntil(expiry + 500);
     const expired = p.agent(short.token)(['mandate', 'move', b, '--top', '--json']);
     expect(code(expired)).toBe('mandate_expired');
     expect(statusOf(p.cli, b)).toBe(`open ${e5}`);

@@ -127,7 +127,9 @@ describe('B382 R1 F7: the hook\'s own records never hold the token', () => {
       const file = path.join(p.root, 'openspec/.sdlc/hook-log.jsonl');
       expect(fs.existsSync(file), 'the refusals are logged').toBe(true);
       const text = read(file);
-      expect(text.split(/\r?\n/).filter(Boolean).length).toBeGreaterThanOrEqual(3);
+      const lines = text.split(/\r?\n/).filter(Boolean);
+      expect(lines, 'one record per refused command, none for the allowed mandate drop').toHaveLength(3);
+      expect(lines.some((line) => line.includes(STORE)), 'the store write names its target').toBe(true);
       expect(text).not.toContain(token);
     }, 120000);
   }

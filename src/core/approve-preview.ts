@@ -5,7 +5,6 @@
  * approve: the checks `sdlc approve` runs (by-allowed, readiness, roles and separation, identity), in its order,
  * collected instead of thrown. It writes nothing: no record, no log entry, no checkpoint.
  */
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { unchangedSinceRework } from './approval-hygiene.js';
@@ -20,7 +19,7 @@ import { SdlcError } from './errors.js';
 import { assertExpectedDigest, parseExpectedOption } from './expected-digest.js';
 import { assertReady } from './gate-ready.js';
 import { checkpointRef } from './checkpoint.js';
-import { defaultBaseRef, formatIdentity, git, gitIdentity } from './git.js';
+import { defaultBaseRef, formatIdentity, git, gitIdentity, spawnGit } from './git.js';
 import { t } from './i18n.js';
 import { stripProvenance } from './license.js';
 import { evaluateChange, type GateEvaluation, type LifecycleView } from './lifecycle.js';
@@ -250,8 +249,7 @@ function repoPaths(root: string): { top: string; prefix: string } | undefined {
 /** A file of the checkpoint as it was on disk (the checkpoint is taken without line-ending conversion). */
 function savedText(top: string, object: string): string | undefined {
   const raw = ['-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false'];
-  const blob = spawnSync('git', [...raw, 'cat-file', '--filters', object],
-    { cwd: top, encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 });
+  const blob = spawnGit(top, [...raw, 'cat-file', '--filters', object]);
   return blob.status === 0 ? blob.stdout : undefined;
 }
 

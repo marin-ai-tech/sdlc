@@ -36,6 +36,9 @@ import { readText, writeTextAtomic } from './fs-utils.js';
 import { parseBacklogText, renderBacklog } from './backlog-format.js';
 import { assertUsableDependency } from './backlog-deps.js';
 import { parseEpicGranularity, type EpicGranularity } from './backlog-granularity.js';
+import type { EpicStatus } from './backlog-epic-status.js';
+import { assertBacklogLockHeld, withBacklogLock } from './backlog-lock.js';
+import { assertPlainText } from './plain-text.js';
 
 export const BACKLOG_PATH = 'openspec/backlog.md';
 export const BACKLOG_STATUSES = ['open', 'in-progress', 'done', 'dropped'] as const;
@@ -50,6 +53,8 @@ export interface BacklogEpic {
   goal?: string;
   source?: string;
   granularity?: EpicGranularity;
+  /** How the epic is going, oldest first; the last one is the current assessment (B383). */
+  statusHistory?: EpicStatus[];
   line: number;
 }
 
@@ -120,10 +125,12 @@ export interface EpicProgress {
 const NEXT_ID_COMMENT_RE = (prefix: string): RegExp =>
   new RegExp(`<!-- next-${prefix}: (\\d+) -->`, 'g');
 
+/** A backlog field is one nonempty line of plain text (B387): no control, bidi or invisible format character. */
 export function oneLine(value: string, name: string): void {
   if (!value.trim() || /[\r\n]/.test(value)) {
     throw new SdlcError('invalid_option', { key: 'error.x_must_be_one_non_empty_line', params: { name: name } });
   }
+  assertPlainText(name, value);
 }
 
 /** Parses the backlog text (readiness included). Malformed headings are skipped; code blocks are ignored. */
@@ -137,6 +144,7 @@ export function readBacklog(root: string): Backlog {
 }
 
 export function save(root: string, backlog: Backlog): void {
+  assertBacklogLockHeld(root);
   const file = path.join(root, BACKLOG_PATH);
   const previous = readText(file) ?? '';
   writeTextAtomic(file, renderBacklog(backlog, previous));
@@ -233,11 +241,11 @@ function insertIndexForNewItem(backlog: Backlog, epic: string | undefined): numb
  * `unknown_epic`, `unknown_backlog_item` (a dependency), `dependency_cycle`,
  * `invalid_option` (empty or multi-line text).
  */
-export function addBacklogItem(
-  root: string,
-  input: BacklogItemInput,
-  options: AddBacklogItemOptions = {}
-): BacklogItem {
+export function addBacklogItem(root: string, input: BacklogItemInput, options: AddBacklogItemOptions = {}): BacklogItem {
+  return withBacklogLock(root, () => addItemLocked(root, input, options));
+}
+
+function addItemLocked(root: string, input: BacklogItemInput, options: AddBacklogItemOptions): BacklogItem {
   validateItemInput(input);
   const backlog = readBacklog(root);
   if (input.source && !options.allowDuplicate) {
@@ -293,10 +301,13 @@ function epicIsOpen(backlog: Backlog, epicId: string): boolean {
 }
 
 /** Adds an epic section (next free `E<n>`) before Unassigned. Error: `duplicate_epic` (open epic, same source). */
-export function addEpic(
-  root: string,
-  input: { title: string; goal?: string; source?: string; granularity?: string },
-): BacklogEpic {
+export function addEpic(root: string, input: EpicInput): BacklogEpic {
+  return withBacklogLock(root, () => addEpicLocked(root, input));
+}
+
+type EpicInput = { title: string; goal?: string; source?: string; granularity?: string };
+
+function addEpicLocked(root: string, input: EpicInput): BacklogEpic {
   oneLine(input.title, 'title');
   if (input.goal !== undefined) {
     oneLine(input.goal, 'goal');
@@ -364,6 +375,10 @@ function moveTargetIndex(backlog: Backlog, item: BacklogItem, to: BacklogMove): 
 /** Moves an item to the top of its section, before/after another item
  * (joining that item's epic), or to the end of another epic. */
 export function moveBacklogItem(root: string, id: string, to: BacklogMove): BacklogItem {
+  return withBacklogLock(root, () => moveItemLocked(root, id, to));
+}
+
+function moveItemLocked(root: string, id: string, to: BacklogMove): BacklogItem {
   const backlog = readBacklog(root);
   const item = itemOrThrow(backlog, id);
   if (Object.keys(to).length !== 1) {
@@ -410,6 +425,12 @@ export function setBacklogStatus(
   status: BacklogStatus,
   extra: { change?: string; note?: string } = {},
   now: Date = new Date()
+): BacklogItem {
+  return withBacklogLock(root, () => setStatusLocked(root, id, status, extra, now));
+}
+
+function setStatusLocked(
+  root: string, id: string, status: BacklogStatus, extra: { change?: string; note?: string }, now: Date,
 ): BacklogItem {
   const backlog = readBacklog(root);
   const item = itemOrThrow(backlog, id);

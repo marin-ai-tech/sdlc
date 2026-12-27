@@ -1,13 +1,14 @@
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { SdlcConfig } from './config.js';
 import { SdlcError } from './errors.js';
 import { isWithin, toPosix } from './fs-utils.js';
+import { spawnGit } from './git.js';
 import { CONVERT_EXCLUDES, detectLayout, layoutRole, PINNED_PATHS, type ConvertMove, type ConvertPlan } from './layout.js';
 
+/** Git with the repository's own settings: the person rewrites their history here (B395, `repoSettings`). */
 function run(root: string, args: string[]): string {
-  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnGit(root, args, { repoSettings: true });
   if (result.status !== 0) throw new SdlcError(
     'git_error',
     { key: 'error.git_x_failed', params: { detail: (result.stderr ?? '').trim() || `git ${args[0]} failed` } }

@@ -39,25 +39,29 @@ sdlc mandate list
 sdlc mandate revoke M1 --note "epic replanned"
 ```
 
-- Only a person grants and revokes; with `openspec/roles.yaml`, only a product-owner.
-- The decisions are `move` and `drop`, nothing else. The count is 1 to 100; the expiry is required, 30 days at most.
-- The grant prints a token once; sdlc keeps only its digest. Give it as `SDLC_MANDATE_TOKEN` to the one agent
-  command that uses it, not to a whole session: every process that session starts would inherit it. sdlc removes it
-  from the environment of the processes it starts itself, such as verify checks and the judge.
-- The note on a revoke is optional.
+- Only a person grants and revokes (with `openspec/roles.yaml`, a product-owner); a revoke note is optional.
+- The decisions are `move`, `drop` and `epic-status`. The count is 1 to 100; the expiry is required, 30 days at most.
+- The grant prints a token once; sdlc keeps only its digest. Pass it as `SDLC_MANDATE_TOKEN` to the agent's
+  mandate commands only: a launcher sets it for the one agent process; a shell agent puts it before the one command
+  (it is then in the transcript); PowerShell sets `$env:SDLC_MANDATE_TOKEN` just before and removes it after.
+  Never export it for a whole session. Processes the sdlc CLI starts never see it.
 - The named agent (its `SDLC_AGENT`, or the name sdlc records for it, such as `claude-code`) runs
   `sdlc mandate move B7 --after B3` or `sdlc mandate drop B8 --note "…"`.
   Each use needs an open item of a covered epic and spends one of the count.
-- A move must also end in a covered epic: the epic named by `--epic`, or the epic of the item named by `--before`
-  or `--after`. A move that would take the item out of the covered epics is refused and spends nothing.
+- A move must also end in a covered epic (named by `--epic`, or the epic of the item beside it); else it is refused.
 - The log record of each use names the mandate, the person who granted it and the agent.
 - A revoked, spent or expired mandate stops at once and stays in `sdlc mandate list` with its state.
 - `sdlc backlog move` and `sdlc backlog drop` stay a person's commands, with or without a mandate.
 
+## Epic status
+
+`sdlc backlog epic status E5 --state at-risk --note "…"` (a person; `on-track`, `at-risk` or `blocked`) records how
+an epic is going with its item counts (an agent: `sdlc mandate epic-status`). `backlog list --json` shows the
+latest and the history.
+
 ## Remembering epic size
 
 Set the owner's explicit choice with `sdlc backlog epic edit E1 --granularity package` (or `feature` / `small`).
-The CLI retains `Granularity: package` through unrelated edits; item and epic priority order stay unchanged.
 The backlog workflow reuses a recorded or already explicit choice. Without one, it shows its proposed split for
 confirmation before adding items. An absent property keeps legacy behavior.
 
@@ -68,5 +72,4 @@ confirmation before adding items. An absent property keeps legacy behavior.
 
 ## Exploring first
 
-Not sure the idea is worth a change? `sdlc explore <slug>` (or the explore workflow) pressure-tests it in
-`openspec/explorations/`; a later change can cite the note.
+`sdlc explore <slug>` pressure-tests an idea in `openspec/explorations/`; a later change can cite the note.

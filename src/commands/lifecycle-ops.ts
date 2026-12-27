@@ -31,6 +31,7 @@ import {
   printChangeFlow, printChangeParticipation, printProjectFlow, printProjectParticipation,
 } from './audit-flow.js';
 import { readBacklog, setBacklogStatus } from '../core/backlog.js';
+import { withBacklogLock } from '../core/backlog-lock.js';
 import { queueIssueClose } from '../mcp/issues.js';
 import { auditExportCommand, type AuditExportOptions } from './audit-export.js';
 import { closeDeferred, readDeferred } from '../core/deferred.js';
@@ -143,67 +144,12 @@ export async function archiveCommand(id: string | undefined, opts: ArchiveOption
     );
     }
 
-    const before = readChangeState(ref.dir);
-    const state: ChangeState = JSON.parse(JSON.stringify(before)) as ChangeState;
-    copyKeptApprovals(before, state);
-    const by = formatIdentity(gitIdentity(ctx.root)) ?? agentEnvironment();
-    const event = open.length > 0 ? 'change.archived.forced' : 'change.archived';
-    const drift = computeArchiveDrift(ctx.paths, state, opts.skipSpecs);
-    const detail = archiveHistoryDetail(
-      open.length > 0 ? `open gates: ${open.map((g) => g.id).join(', ')}; ${opts.note ?? ''}` : undefined,
-      drift.recorded,
-    );
-    // Every artifact that goes into the archive records the sdlc version and license that archived it.
-    const originals = new Map(changeMarkdown(ref.dir).map((f) => [f, readText(path.join(ref.dir, f)) ?? '']));
-    const stamping = tryStampArtifacts(ref.dir, [...originals.keys()], ctx.stamp);
-    if (stamping.error && !opts.json) warn(t('warn.provenanceNotWritten', { error: stamping.error }));
-    appendHistory(state, event, by, detail, ctx.stamp);
-    writeChangeState(ref.dir, state, ctx.stamp);
-
-    const args = ['archive', ref.id, '--yes'];
-    if (opts.skipSpecs) args.push('--skip-specs');
-    const result = runOpenSpecJson<{ archive?: { archivedAs: string; path: string; specsUpdated: boolean; totals?: Record<string, number>; warnings?: string[] } }>(args, ctx.root);
-    if (!result.ok || !result.data?.archive) {
-      writeChangeState(ref.dir, before);
-      for (const [file, content] of originals) {
-        const target = path.join(ref.dir, file);
-        if (isFile(target) && readText(target) !== content) writeTextAtomic(target, content);
-      }
-      throw new SdlcError(
-      'openspec_archive_failed',
-      { key: 'error.openspec_archive_failed_x', params: { p1: openspecFailure(result.data, result.raw) } }
-    );
-    }
-    const archive = withArchiveDrift(result.data.archive, drift.printed);
-    appendLog(ctx.root, ctx.config, {
-      event,
-      change: ref.id,
-      ...(by ? { by } : {}),
-      detail: `archived as ${archive.archivedAs}${detail ? `; ${detail}` : ''}`,
-    }, ctx.stamp);
-    const source = before.source;
-    if (source?.type === 'backlog' && source.ref && /^B\d+$/.test(source.ref)) {
-      const item = readBacklog(ctx.root).items.find(entry => entry.id === source.ref);
-      if (item?.status === 'in-progress' && item.change === ref.id) {
-        setBacklogStatus(ctx.root, item.id, 'done', { note: `archived as ${archive.archivedAs}` });
-        appendLog(ctx.root, ctx.config, { event: 'backlog.done', change: ref.id,
-          ...(by ? { by } : {}), detail: `${item.id} archived as ${archive.archivedAs}` }, ctx.stamp);
-        const deferred = item.source?.match(/^deferred (D\d+)$/)?.[1];
-        if (deferred && readDeferred(ctx.root).some(entry => entry.id === deferred && entry.status === 'open')) {
-          closeDeferred(ctx.root, deferred, 'done', `implemented by ${ref.id}`);
-        }
-      }
-      // B93: a linked GitHub issue gets a comment and is closed, through the event outbox.
-      if (item?.issue) {
-        queueIssueClose(ctx.root, ctx.config, {
-          change: ref.id,
-          issue: item.issue,
-          sdlc: ctx.stamp.version,
-          license: ctx.stamp.license,
-          ...(by ? { by } : {}),
-        });
-      }
-    }
+    // A change started from a backlog item archives under the backlog lock (B385 review F1, F3): a busy lock refuses
+    // before anything is archived, and the item cannot be restarted under another change in between.
+    const source = readChangeState(ref.dir).source;
+    const fromBacklog = source?.type === 'backlog' && !!source.ref && /^B\d+$/.test(source.ref);
+    const commit = () => archiveAndClose(ctx, ref, open, opts);
+    const { archive, stamping } = fromBacklog ? withBacklogLock(ctx.root, commit) : commit();
     const next = resolveNext(ctx);
     if (opts.json) {
       printJson({ archive: { change: ref.id, ...archive, forced: open.length > 0 }, stamping,
@@ -225,6 +171,76 @@ export async function archiveCommand(id: string | undefined, opts: ArchiveOption
     emitNextHint(ctx);
   } catch (error) {
     reportFailure(error, opts.json, { archive: null });
+  }
+}
+
+function archiveAndClose(ctx: ProjectContext, ref: ReturnType<typeof resolveChange>, open: Array<{ id: string }>,
+  opts: ArchiveOptions) {
+  const before = readChangeState(ref.dir);
+  const state: ChangeState = JSON.parse(JSON.stringify(before)) as ChangeState;
+  copyKeptApprovals(before, state);
+  const by = formatIdentity(gitIdentity(ctx.root)) ?? agentEnvironment();
+  const event = open.length > 0 ? 'change.archived.forced' : 'change.archived';
+  const drift = computeArchiveDrift(ctx.paths, state, opts.skipSpecs);
+  const detail = archiveHistoryDetail(
+    open.length > 0 ? `open gates: ${open.map((g) => g.id).join(', ')}; ${opts.note ?? ''}` : undefined,
+    drift.recorded,
+  );
+  // Every artifact that goes into the archive records the sdlc version and license that archived it.
+  const originals = new Map(changeMarkdown(ref.dir).map((f) => [f, readText(path.join(ref.dir, f)) ?? '']));
+  const stamping = tryStampArtifacts(ref.dir, [...originals.keys()], ctx.stamp);
+  if (stamping.error && !opts.json) warn(t('warn.provenanceNotWritten', { error: stamping.error }));
+  appendHistory(state, event, by, detail, ctx.stamp);
+  writeChangeState(ref.dir, state, ctx.stamp);
+
+  const args = ['archive', ref.id, '--yes'];
+  if (opts.skipSpecs) args.push('--skip-specs');
+  const result = runOpenSpecJson<{ archive?: { archivedAs: string; path: string; specsUpdated: boolean; totals?: Record<string, number>; warnings?: string[] } }>(args, ctx.root);
+  if (!result.ok || !result.data?.archive) {
+    writeChangeState(ref.dir, before);
+    for (const [file, content] of originals) {
+      const target = path.join(ref.dir, file);
+      if (isFile(target) && readText(target) !== content) writeTextAtomic(target, content);
+    }
+    throw new SdlcError(
+    'openspec_archive_failed',
+    { key: 'error.openspec_archive_failed_x', params: { p1: openspecFailure(result.data, result.raw) } }
+  );
+  }
+  const archive = withArchiveDrift(result.data.archive, drift.printed);
+  appendLog(ctx.root, ctx.config, {
+    event,
+    change: ref.id,
+    ...(by ? { by } : {}),
+    detail: `archived as ${archive.archivedAs}${detail ? `; ${detail}` : ''}`,
+  }, ctx.stamp);
+  closeBacklogItem(ctx, ref.id, before.source, archive.archivedAs, by);
+  return { archive, stamping };
+}
+
+/** The backlog item a change came from is done, its deferral closed and its linked issue queued for closing. */
+function closeBacklogItem(ctx: ProjectContext, change: string, source: ChangeState['source'], archivedAs: string,
+  by: string | undefined): void {
+  if (source?.type !== 'backlog' || !source.ref || !/^B\d+$/.test(source.ref)) return;
+  const item = readBacklog(ctx.root).items.find(entry => entry.id === source.ref);
+  if (item?.status === 'in-progress' && item.change === change) {
+    setBacklogStatus(ctx.root, item.id, 'done', { note: `archived as ${archivedAs}` });
+    appendLog(ctx.root, ctx.config, { event: 'backlog.done', change,
+      ...(by ? { by } : {}), detail: `${item.id} archived as ${archivedAs}` }, ctx.stamp);
+    const deferred = item.source?.match(/^deferred (D\d+)$/)?.[1];
+    if (deferred && readDeferred(ctx.root).some(entry => entry.id === deferred && entry.status === 'open')) {
+      closeDeferred(ctx.root, deferred, 'done', `implemented by ${change}`);
+    }
+  }
+  // B93: a linked GitHub issue gets a comment and is closed, through the event outbox.
+  if (item?.issue) {
+    queueIssueClose(ctx.root, ctx.config, {
+      change,
+      issue: item.issue,
+      sdlc: ctx.stamp.version,
+      license: ctx.stamp.license,
+      ...(by ? { by } : {}),
+    });
   }
 }
 

@@ -711,6 +711,7 @@ artifacts exist; `sdlc approve spec` also refuses missing deltas.
 |---|---|---|
 | `sdlc backlog epic add "<title>" [--goal "…"] [--granularity package\|feature\|small] [--source-type <type> --source-ref <ref>]` | anyone | add an epic (`E<n>`); the granularity is the size of the items it splits into; a second open epic with the same source is refused |
 | `sdlc backlog epic edit E<n> [--granularity package\|feature\|small]` | anyone | change the title, the goal or the granularity of an epic |
+| `sdlc backlog epic status E<n> --state at-risk --note "…"` | a person | record how an epic is going (with `roles.yaml`, the product owner) |
 | `sdlc backlog add "<title>"` | anyone | add a backlog item (`B<n>`) |
 | `sdlc backlog edit B<n>` | anyone | refine an item: title, outcome, acceptance criteria, dependencies, kind, risk |
 | `sdlc backlog list` | anyone | list the backlog items in order |
@@ -723,6 +724,7 @@ artifacts exist; `sdlc approve spec` also refuses missing deltas.
 | `sdlc mandate revoke M<n>` | a person | end a mandate at once |
 | `sdlc mandate list` | anyone | list mandates with their count left and state |
 | `sdlc mandate move B<n> --top`, `sdlc mandate drop B<n> --note "…"` | the named agent | use a mandate, with `SDLC_MANDATE_TOKEN` |
+| `sdlc mandate epic-status E<n> --state on-track` | the named agent | record how a covered epic is going, under a mandate with `epic-status` |
 | `sdlc backlog done B<n>` | anyone | mark an item done |
 | `sdlc backlog import [--issues]` | anyone | import open issues into the backlog (`--issues`: GitHub issues through `issues:`) |
 | `sdlc defer add "<title>" --why "…"` | anyone | record deferred work (`D<n>`) |

@@ -28,6 +28,8 @@ const EXAMPLES: Record<string, string> = {
   'mandate list': 'sdlc mandate list --json',
   'mandate move': 'sdlc mandate move B2 --epic E9',
   'mandate drop': 'sdlc mandate drop B2 --note "No longer needed"',
+  'mandate epic-status': 'sdlc mandate epic-status E5 --state at-risk --note "Two items blocked on review" --json',
+  'backlog epic status': 'sdlc backlog epic status E5 --state on-track --note "Review queue cleared"',
   'backlog link': 'sdlc backlog link B2 --change add-export',
   drop: 'sdlc drop add-export --note "Created by mistake"',
   'license set': 'sdlc license set community',

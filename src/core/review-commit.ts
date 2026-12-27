@@ -1,9 +1,8 @@
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { NO_STAT_TRUST } from './fingerprint-index.js';
-import { git, headCommit, worktreeFingerprint } from './git.js';
+import { git, headCommit, spawnGit, worktreeFingerprint } from './git.js';
 
 /** A full commit id: 40 hex digits for SHA-1 repositories, 64 for SHA-256 ones. Lower case only, as git prints. */
 export const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -26,8 +25,7 @@ function headFingerprint(root: string, head: string): string | undefined {
   if (!top.ok || !prefix.ok) return undefined;
   const index = tempIndex();
   const env = { ...process.env, GIT_INDEX_FILE: index };
-  const run = (args: string[]) => spawnSync('git', [...NO_STAT_TRUST, ...args],
-    { cwd: top.stdout, env, encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 });
+  const run = (args: string[]) => spawnGit(top.stdout, [...NO_STAT_TRUST, ...args], { env });
   try {
     if (run(['read-tree', head]).status !== 0) return undefined;
     for (const excluded of REVIEW_EXCLUDES) {

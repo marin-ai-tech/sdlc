@@ -4,6 +4,8 @@ export const HUMAN_COMMANDS = [
   'approve', 'reject', 'rework', 'waive', 'drop', 'tests unlock', 'track set',
   'config apply', 'config dismiss',
   'backlog move', 'backlog drop', 'license set',
+  // How an epic is going is a person's assessment; an agent records it under a mandate (B383).
+  'backlog epic status',
   // Granting or revoking a mandate for an agent is a person's decision (B382).
   'mandate grant', 'mandate revoke', 'roles migrate', 'takeover', 'release-control',
   // Removing the harness switches the guard off: a person's decision (B41).

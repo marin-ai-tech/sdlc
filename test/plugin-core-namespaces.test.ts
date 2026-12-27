@@ -35,8 +35,9 @@ describe('Reserves actual core event producer namespaces', () => {
       `${entry.source.split(':')[0]}|${entry.call}|${entry.expression}`).sort()).toEqual([
       'src/cli/context.ts|appendHistory|event', 'src/cli/context.ts|appendLog|event',
       'src/commands/backlog.ts|appendLog|event', 'src/commands/setup.ts|appendLog|event',
-      // B382 audit: reportUse passes only 'backlog.moved' and 'backlog.dropped' (its two callers).
-      'src/commands/mandate.ts|appendLog|event',
+      // B383 audit: logUse in mandate-use.ts writes the event of a use; its callers pass 'backlog.moved',
+      // 'backlog.dropped' (mandate.ts) and 'backlog.epic.status' (epic-status.ts), all in the backlog namespace.
+      'src/commands/mandate-use.ts|appendLog|event',
       'src/core/init-layout.ts|appendLog|event',
     ].sort());
   });

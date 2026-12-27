@@ -3,18 +3,20 @@ import * as path from 'node:path';
 import { parse, stringify } from 'yaml';
 import { SdlcError } from './errors.js';
 import { writeTextAtomic } from './fs-utils.js';
+import { appendLedger, viewWithLedger, type LedgerEntry, type LedgerView } from './mandate-ledger.js';
 import { digestMatches, newToken, tokenDigest, tokenDigestHex } from './tokens.js';
 
 /**
  * Bounded mandates (B382, spec backlog-mandates): `openspec/mandates.yaml` holds the mandates a person granted to
- * named agents for backlog move and drop. The store is a state file: only the CLI writes it. It is parsed into typed
+ * named agents for backlog move and drop and for recording an epic's status (B383). The store is a state file: only
+ * the CLI writes it. It is parsed into typed
  * records at the boundary; a file that is not valid refuses every grant, revoke, list and use (fail closed). Only
  * the SHA-256 of a mandate's token is stored.
  */
 export const MANDATES_PATH = 'openspec/mandates.yaml';
 export const MANDATES_LOCK_PATH = 'openspec/.sdlc/mandates.lock';
 
-export const MANDATE_DECISIONS = ['move', 'drop'] as const;
+export const MANDATE_DECISIONS = ['move', 'drop', 'epic-status'] as const;
 export type MandateDecision = (typeof MANDATE_DECISIONS)[number];
 export type MandateState = 'active' | 'spent' | 'expired' | 'revoked';
 
@@ -81,7 +83,9 @@ function checkEntryShape(raw: Record<string, unknown>, at: string): void {
     invalidStore(`${at}: agent must be a plain agent name other than ${FALLBACK_AGENT}`);
   }
   const isDecision = (item: string) => (MANDATE_DECISIONS as readonly string[]).includes(item);
-  if (!stringList(raw.decisions, isDecision)) invalidStore(`${at}: decisions must be a list of move and/or drop`);
+  if (!stringList(raw.decisions, isDecision)) {
+    invalidStore(`${at}: decisions must be a list of ${MANDATE_DECISIONS.join(', ')}`);
+  }
   if (!stringList(raw.epics, (item) => EPIC_ID.test(item))) invalidStore(`${at}: epics must be a list of E<n> ids`);
 }
 
@@ -152,6 +156,21 @@ function parseStore(text: string): Mandate[] {
   return mandates;
 }
 
+/**
+ * A store that cannot be read right now refuses like an invalid one, but with its own advice (D170): restoring an
+ * older copy from git could undo revocations not yet committed, so the fix says to keep the file.
+ */
+function unreadableStore(detail: string): never {
+  // A folder or a path through a file in its place is not a busy file: retrying will not help (review F5).
+  const notAFile = detail === 'EISDIR' || detail === 'ENOTDIR';
+  const fix = notAFile ? 'fix.mandates_store_not_a_file' : 'fix.mandates_store_unreadable';
+  throw new SdlcError(
+    'mandates_invalid',
+    { key: 'error.mandates_store_unreadable', params: { file: MANDATES_PATH, detail } },
+    { key: fix, params: { file: MANDATES_PATH } },
+  );
+}
+
 /** The store text; only a missing file is undefined, any other read error refuses (fail closed). */
 function readStoreText(file: string): string | undefined {
   try {
@@ -159,15 +178,40 @@ function readStoreText(file: string): string | undefined {
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === 'ENOENT') return undefined;
-    invalidStore(`cannot be read (${code ?? 'unknown error'})`);
+    unreadableStore(code ?? 'unknown error');
   }
 }
 
-/** Every mandate in the store; an absent file is an empty store, an unreadable or invalid file refuses. */
-export function readMandates(root: string): Mandate[] {
+/**
+ * Every mandate in the store with the mandate ledger applied (B391), whether the store was changed outside sdlc, and
+ * every id the store or the ledger has used. An absent file is an empty store; an unreadable or invalid file refuses.
+ */
+export function readMandateStore(root: string): LedgerView {
   const text = readStoreText(path.join(root, MANDATES_PATH));
-  if (text === undefined) return [];
-  return parseStore(text);
+  return viewWithLedger(root, text === undefined ? [] : parseStore(text), text);
+}
+
+/** The mandates of `readMandateStore`, the ledger applied. */
+export function readMandates(root: string): Mandate[] {
+  return readMandateStore(root).mandates;
+}
+
+/** The refusal of a use while the store is not one the CLI wrote. */
+export function storeChanged(): SdlcError {
+  return new SdlcError(
+    'mandates_store_changed',
+    { key: 'error.mandates_store_changed', params: { file: MANDATES_PATH } },
+    { key: 'fix.mandates_store_changed', params: { file: MANDATES_PATH } },
+  );
+}
+
+/** The refusal of a person's grant or revoke on a store changed outside sdlc, naming what changed. */
+export function storeChangedForWrite(detail: string): SdlcError {
+  return new SdlcError(
+    'mandates_store_changed',
+    { key: 'error.mandates_store_changed_write', params: { file: MANDATES_PATH, detail } },
+    { key: 'fix.mandates_store_changed_write', params: { file: MANDATES_PATH } },
+  );
 }
 
 function toRaw(mandate: Mandate): Record<string, unknown> {
@@ -188,10 +232,12 @@ function toRaw(mandate: Mandate): Record<string, unknown> {
   };
 }
 
-export function writeMandates(root: string, mandates: Mandate[]): void {
+/** Writes the store; the ledger gets `entries` (and the store's digest) first. */
+export function writeMandates(root: string, mandates: Mandate[], entries: LedgerEntry[] = []): void {
   const doc = { version: 1, mandates: mandates.map(toRaw) };
   const text = stringify(doc, { lineWidth: 0 });
   parseStore(text);
+  appendLedger(root, mandates, entries, text);
   writeTextAtomic(path.join(root, MANDATES_PATH), text);
 }
 
@@ -213,17 +259,20 @@ export function isMandateAgentName(name: string): boolean {
   return AGENT_NAME.test(name) && name !== FALLBACK_AGENT;
 }
 
-function nextId(mandates: Mandate[]): string {
-  const numbers = mandates.map((mandate) => Number(mandate.id.slice(1)));
+function nextId(usedIds: string[]): string {
+  const numbers = usedIds.map((id) => Number(id.slice(1)));
   return `M${Math.max(0, ...numbers) + 1}`;
 }
 
-/** Adds a mandate; returns it and its token, which is not stored and is shown once. */
-export function addMandate(mandates: Mandate[], grant: Omit<Mandate, 'id' | 'left' | 'tokenSha256'>):
-  { mandate: Mandate; token: string } {
+/**
+ * Adds a mandate; returns it and its token, which is not stored and is shown once. The id is new to the store and
+ * to the ledger (`usedIds`), so a store restored without a revoked mandate cannot hand its id to a new grant.
+ */
+export function addMandate(mandates: Mandate[], grant: Omit<Mandate, 'id' | 'left' | 'tokenSha256'>,
+  usedIds: string[]): { mandate: Mandate; token: string } {
   const token = newToken();
   const mandate: Mandate = {
-    id: nextId(mandates),
+    id: nextId([...usedIds, ...mandates.map((entry) => entry.id)]),
     ...grant,
     left: grant.count,
     tokenSha256: tokenDigestHex(token),
@@ -285,7 +334,10 @@ export interface MandateUse {
   agent: string | undefined;
   token: string | undefined;
   decision: MandateDecision;
-  item: { status: string; epic?: string };
+  /** The item a move or drop acts on. */
+  item?: { status: string; epic?: string };
+  /** The epic an epic decision (epic-status) acts on. */
+  epic?: string;
   /** A move: the epic the item would end up in. */
   target?: MoveTarget;
 }
@@ -300,8 +352,9 @@ function covers(mandate: Mandate, epic: string | undefined): boolean {
 /**
  * The mandate a use may act under, or the refusal code. The token must match a mandate of the calling agent (an
  * ended mandate still matches, so its own reason is reported); then revoked, expired, spent, decision not allowed,
- * item's epic not covered, a move's destination epic not covered, item not open, in that order. The fallback name
- * `agent` and a missing token never match.
+ * item's epic (or, for an epic decision, the epic) not covered, a move's destination epic not covered, item not open,
+ * in that order. The fallback name `agent` and a missing token never match; a use with neither an item nor an epic
+ * is out of scope.
  */
 export function authorizeMandate(mandates: Mandate[], use: MandateUse, now: Date = new Date()): MandateOutcome {
   const agent = use.agent;
@@ -309,13 +362,18 @@ export function authorizeMandate(mandates: Mandate[], use: MandateUse, now: Date
   const presented = tokenDigest(use.token);
   const mandate = mandates.find((entry) => entry.agent === agent && digestMatches(presented, entry.tokenSha256));
   if (!mandate) return { refusal: 'mandate_token_invalid' };
+  // The decision names its subject: an item for move and drop, an epic alone for epic-status.
+  const epicDecision = use.decision === 'epic-status';
+  if (epicDecision ? use.item !== undefined || use.epic === undefined : use.item === undefined) {
+    return { refusal: 'mandate_out_of_scope' };
+  }
   const state = mandateState(mandate, now);
   if (state === 'revoked') return { refusal: 'mandate_revoked' };
   if (state === 'expired') return { refusal: 'mandate_expired' };
   if (state === 'spent') return { refusal: 'mandate_spent' };
   if (!mandate.decisions.includes(use.decision)) return { refusal: 'mandate_decision_not_allowed' };
-  if (!covers(mandate, use.item.epic)) return { refusal: 'mandate_out_of_scope' };
+  if (!covers(mandate, use.item ? use.item.epic : use.epic)) return { refusal: 'mandate_out_of_scope' };
   if (use.target && !covers(mandate, use.target.epic)) return { refusal: 'mandate_out_of_scope', target: use.target };
-  if (use.item.status !== 'open') return { refusal: 'mandate_item_not_open' };
+  if (use.item && use.item.status !== 'open') return { refusal: 'mandate_item_not_open' };
   return { mandate };
 }

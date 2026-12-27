@@ -11,7 +11,9 @@ import { isWithin } from '../core/fs-utils.js';
 import { formatIdentity, gitIdentity } from '../core/git.js';
 import { planBmadImport } from '../core/import-bmad.js';
 import { createChange } from './changes.js';
-import { addBacklogItem, addEpic, readBacklog, type BacklogItem } from '../core/backlog.js';
+import {
+  addBacklogItem, addEpic, oneLine, readBacklog, validateItemInput, type BacklogItem,
+} from '../core/backlog.js';
 import { planBmadBacklog, type BacklogImportPlan } from '../core/bmad-tickets.js';
 import { appendLog } from '../core/log.js';
 import { t } from '../core/i18n.js';
@@ -52,11 +54,21 @@ function resolveDependencies(keys: string[], itemIds: Map<string, string>): stri
   });
 }
 
+/** Every field of the plan is checked before the first write, so a refused import leaves the backlog as it was. */
+function checkPlan(plan: BacklogImportPlan): void {
+  for (const epic of plan.epics) {
+    oneLine(epic.title, 'title');
+    if (epic.goal !== undefined) oneLine(epic.goal, 'goal');
+  }
+  for (const { key, epicKey, dependsOnKeys, ...fields } of plan.items) validateItemInput(fields);
+}
+
 function importBacklog(root: string, input: string, plan: BacklogImportPlan): {
   epics: ReturnType<typeof addEpic>[];
   items: BacklogItem[];
   skipped: SkippedImport[];
 } {
+  checkPlan(plan);
   const existing = readBacklog(root);
   const epicIds = new Map<string, string>();
   const itemIds = new Map<string, string>();

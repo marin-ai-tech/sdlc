@@ -17,8 +17,12 @@ export interface WorktreeResult {
   warnings: string[];
 }
 
+/**
+ * Git with the repository's own settings (hooks, filters): `sdlc init` and `sdlc layout` write the person's history
+ * here, as their own git would. Not a decision path (B395, `repoSettings`).
+ */
 export function requireGit(root: string, args: string[]): string {
-  const result = git(root, args);
+  const result = git(root, args, { repoSettings: true });
   if (!result.ok) throw new SdlcError(
     'git_error',
     { key: 'error.git_x_failed', params: { detail: result.stderr || `git ${args[0]} failed` } }

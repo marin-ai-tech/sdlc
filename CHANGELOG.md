@@ -2,6 +2,71 @@
 
 All notable changes to sdlc. Versions follow [Semantic Versioning](https://semver.org/); while the major version is 0, a minor version may change behavior.
 
+## 0.41.0 — 2026-12-24
+
+### Added
+- How an epic is going. A person records it with `sdlc backlog epic status E5 --state at-risk --note "..."`; the
+  states are `on-track`, `at-risk` and `blocked`. An agent records it with `sdlc mandate epic-status E5 ...` under a
+  mandate granted with `--decision epic-status`, which opens no move or drop. Each assessment is a `Status:` line
+  under the epic heading in `openspec/backlog.md` with its state, time, author, the mandate of an agent, the item
+  counts at that moment and the note; `sdlc backlog list --json` shows the last one as `status` and all of them as
+  `statusHistory`. Only the exact form sdlc writes is an assessment; other `Status:` lines stay as written.
+- `sdlc mandate grant` and `sdlc mandate revoke` take `--accept-store`, to write over a mandates file changed
+  outside sdlc after reading what changed.
+
+### Changed
+- **BREAKING:** revocations and spent uses of mandates are kept in a ledger in the git directory
+  (`.git/sdlc/mandates.jsonl`, shared by the worktrees of a repository; a project in a subfolder has its own). A
+  revert, a stash or an older checkout of `openspec/mandates.yaml` no longer brings back a revoked mandate or a spent
+  count. Mandate commands now need a git repository: without one, or when git cannot name the directory, they refuse
+  with `mandates_ledger_unavailable`. A mandates file changed by hand is refused at use with
+  `mandates_store_changed`; a person's grant or revoke on it is refused, naming the mandates not granted here and
+  those altered after their grant, unless `--accept-store`. `sdlc mandate list` reports what changed and lists a
+  mandate the ledger holds but the file lacks. The hook refuses an agent's write to the ledger.
+- **BREAKING:** everyone who revokes mandates needs 0.41.0 before a mandate with `epic-status` is granted: 0.40.x
+  refuses the whole mandates file once it holds that decision.
+- Every write of `openspec/backlog.md` holds one lock (`openspec/.sdlc/backlog.lock`), so concurrent additions are
+  neither duplicated nor lost. A command waits up to 10 seconds for another writer and is then refused with
+  `writer_locked`, writing nothing. Commands with several steps (start, link, import, and archive or drop of a
+  change that came from the backlog) take the lock before they read and check. `sdlc doctor` reports the lock.
+- Backlog text is plain: a title, goal, outcome, acceptance line, source or note that holds a control, bidi or
+  invisible format character is refused with `invalid_option`. Text already in the file is read as before. GitHub
+  issue titles and alert titles have such characters replaced by a space instead, so one issue cannot stop an
+  import.
+- A BMAD import whose `tickets.toml` repeats an epic id or an entry id is refused with `invalid_tickets`, naming the
+  file and the id, before anything is written; an import is checked whole before its first write.
+
+### Security
+- Every git process sdlc starts runs without the file monitor, hooks (in the hooks folder or defined in config),
+  filter drivers or diff drivers an agent set in the repository's git settings, nested repositories included. A
+  person's `sdlc verify` and `sdlc approve` ran them before. Filter drivers of the global or system config, such as
+  git-lfs, are kept unless the repository adds a git-lfs extension; signature programs of the repository are
+  replaced by the global ones. A driver name holding `=` refuses the command with `unsafe_git_settings`, as does a
+  settings listing that fails. `sdlc init` and `sdlc layout` keep the repository's settings for the person's own
+  commits.
+
+### Fixed
+- A mandated move or drop whose backlog change stands after a later step failed is logged with its mandate; one
+  whose result could not be read back is logged as outcome unknown.
+- A mandates file that cannot be read right now gets its own advice (a folder gets another) and is kept; the advice
+  for a broken file warns that an older copy brings back revocations.
+- A failed git exclude update no longer stops mandate writes.
+- A revoke note and a mandated drop note refuse control and bidi characters.
+
+### Known limits
+- The mandate ledger is per machine: another clone does not know this clone's revocations until the commit of the
+  mandates file arrives, and reverting it there brings the mandate back.
+- In a linked worktree, and for a project in a subfolder of its repository, the ledger sits outside the project
+  folder, where the hook's check does not reach it; a program an agent runs can remove any ledger, as any state file.
+- An agent that writes a `commondir` file into `.git`, or a `.git` into a project in a subfolder, moves the whole
+ledger folder. sdlc then finds no ledger and takes the mandates file as it is, so a revoked mandate can be used again.
+- A lock release that throws after a mandated change leaves the use spent with no record.
+- A nested repository that only a temporary index holds (not committed) keeps its filter drivers; no command sdlc
+  runs on such an index enters it. Fetching keeps the repository's transport settings.
+- A git setting changed while one sdlc process runs is not seen by that process.
+- Repeated epic slugs and repeated SPEC or PRD keys in a BMAD import, and ids beyond the safe integer range, are not
+  refused yet.
+
 ## 0.40.1 — 2026-12-21
 
 ### Added

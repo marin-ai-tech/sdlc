@@ -46,7 +46,7 @@ Hard rule. `.sdlc.yaml`, `openspec/roles.yaml`, the shared log, the local hook d
 `openspec/.sdlc/hook-log.jsonl`, the inbox, the team record, the backlog,
 `openspec/.sdlc/board.json` and its lock `openspec/.sdlc/board.lock` are records only the CLI writes.
 Only a person edits the executor registry `openspec/executors.yaml`.
-The mandate store `openspec/mandates.yaml` and its lock change only through `sdlc mandate`.
+The mandate store `openspec/mandates.yaml`, its lock and its ledger `.git/sdlc/mandates.jsonl` change only through `sdlc mandate`.
 **Do:** use `sdlc approve` (a person), `sdlc backlog add|edit` or `sdlc verify` for their records.
 Have a person edit the registry; change board state through `sdlc board`.
 Reads with stderr redirected to `/dev/null`, `nul` or `$null`, or with a descriptor duplicated or closed, remain reads.
